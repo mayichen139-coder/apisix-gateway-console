@@ -1,0 +1,19 @@
+[Unit]
+Description=APISIX Gateway Console
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/apisix-console
+EnvironmentFile=/opt/apisix-console/console.env
+ExecStart=/opt/apisix-console/bin/apisix-console
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+MemoryMax=256M
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

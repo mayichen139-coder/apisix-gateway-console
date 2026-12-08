@@ -1,0 +1,20 @@
+# Build outputs & runtime data (NEVER commit local SQLite DB or encryption keys!)
+bin/
+data/
+*.db
+*.db-wal
+*.db-shm
+.master.key
+.session.key
+.env
+.env.*
+!.env.example
+deploy/*.local.*
+deploy/deploy.local.*
+server/webembed/dist/*
+!server/webembed/dist/.gitkeep
+web/node_modules/
+web/dist/
+.DS_Store
+Thumbs.db
+*.log

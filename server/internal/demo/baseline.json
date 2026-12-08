@@ -1,0 +1,2589 @@
+{
+  "plugins": [
+    {
+      "name": "real-ip",
+      "subsystem": "http",
+      "category": "流量控制",
+      "priority": 23000,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "Restore real client IP from trusted proxy headers",
+      "schema": {
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "default": "http_remoteip"
+          },
+          "trusted_addresses": {
+            "type": "array"
+          },
+          "recursive": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "cors",
+      "subsystem": "http",
+      "category": "安全防护",
+      "priority": 4000,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite",
+        "header_filter"
+      ],
+      "desc": "配置跨域资源共享（CORS）响应头，自动校验 * 与 allow_credential 冲突",
+      "schema": {
+        "properties": {
+          "allow_origins": {
+            "type": "string",
+            "default": "*"
+          },
+          "allow_methods": {
+            "type": "string",
+            "default": "*"
+          },
+          "allow_headers": {
+            "type": "string",
+            "default": "*"
+          },
+          "expose_headers": {
+            "type": "string",
+            "default": ""
+          },
+          "max_age": {
+            "type": "integer",
+            "default": 3600
+          },
+          "allow_credential": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "ip-restriction",
+      "subsystem": "http",
+      "category": "安全防护",
+      "priority": 3000,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "基于客户端 IP / CIDR 的白名单或黑名单访问控制",
+      "schema": {
+        "properties": {
+          "whitelist": {
+            "type": "array"
+          },
+          "blacklist": {
+            "type": "array"
+          },
+          "message": {
+            "type": "string",
+            "default": "Your IP address is not allowed"
+          }
+        }
+      }
+    },
+    {
+      "name": "uri-blocker",
+      "subsystem": "http",
+      "category": "安全防护",
+      "priority": 2900,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "使用正则表达式拦截恶意或敏感 URI 请求",
+      "schema": {
+        "required": [
+          "block_rules"
+        ],
+        "properties": {
+          "block_rules": {
+            "type": "array"
+          },
+          "rejected_code": {
+            "type": "integer",
+            "default": 403
+          }
+        }
+      }
+    },
+    {
+      "name": "openid-connect",
+      "subsystem": "http",
+      "category": "身份认证",
+      "priority": 2599,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "OIDC / OAuth2 统一身份认证与 Token 校验",
+      "sensitiveFields": [
+        "client_secret"
+      ],
+      "schema": {
+        "required": [
+          "client_id",
+          "client_secret",
+          "discovery"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "client_secret": {
+            "type": "string",
+            "secret": true
+          },
+          "discovery": {
+            "type": "string"
+          },
+          "bearer_only": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "basic-auth",
+      "subsystem": "http",
+      "category": "身份认证",
+      "priority": 2520,
+      "loaded": true,
+      "custom": false,
+      "hasConsumerSchema": true,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "HTTP Basic 认证（3.15.0 新增自定义 realm 属性）",
+      "sensitiveFields": [
+        "password"
+      ],
+      "schema": {
+        "properties": {
+          "hide_credentials": {
+            "type": "boolean",
+            "default": false
+          },
+          "realm": {
+            "type": "string",
+            "default": "Restricted"
+          }
+        }
+      }
+    },
+    {
+      "name": "jwt-auth",
+      "subsystem": "http",
+      "category": "身份认证",
+      "priority": 2510,
+      "loaded": true,
+      "custom": false,
+      "hasConsumerSchema": true,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "JWT 令牌签名验证，配合 Consumer Credentials 使用",
+      "sensitiveFields": [
+        "secret"
+      ],
+      "schema": {
+        "properties": {
+          "header": {
+            "type": "string",
+            "default": "authorization"
+          },
+          "query": {
+            "type": "string",
+            "default": "jwt"
+          },
+          "hide_credentials": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "key-auth",
+      "subsystem": "http",
+      "category": "身份认证",
+      "priority": 2500,
+      "loaded": true,
+      "custom": false,
+      "hasConsumerSchema": true,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "静态 API Key 认证，支持 Header 或 Query 传参",
+      "sensitiveFields": [
+        "key"
+      ],
+      "schema": {
+        "properties": {
+          "header": {
+            "type": "string",
+            "default": "apikey"
+          },
+          "hide_credentials": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "forward-auth",
+      "subsystem": "http",
+      "category": "身份认证",
+      "priority": 2002,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "Forward request metadata to an external authentication service and pass identity headers upstream",
+      "schema": {
+        "required": [
+          "uri"
+        ],
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "ssl_verify": {
+            "type": "boolean",
+            "default": true
+          },
+          "request_headers": {
+            "type": "array"
+          },
+          "upstream_headers": {
+            "type": "array"
+          },
+          "client_headers": {
+            "type": "array"
+          },
+          "timeout": {
+            "type": "integer",
+            "default": 3000
+          }
+        }
+      }
+    },
+    {
+      "name": "proxy-mirror",
+      "subsystem": "http",
+      "category": "灰度发布",
+      "priority": 1010,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "按采样率异步镜像生产流量至影子测试环境，不影响主链路响应",
+      "schema": {
+        "required": [
+          "host"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "sample_ratio": {
+            "type": "number",
+            "default": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "proxy-rewrite",
+      "subsystem": "http",
+      "category": "请求转换",
+      "priority": 1008,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "改写转发至上游的 URI、正则路径、Host、Method 与请求头",
+      "schema": {
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "regex_uri": {
+            "type": "array"
+          },
+          "host": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "name": "api-breaker",
+      "subsystem": "http",
+      "category": "流量控制",
+      "priority": 1005,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access",
+        "log"
+      ],
+      "desc": "上游连续异常自动熔断并按阶梯时间自动半开恢复",
+      "schema": {
+        "required": [
+          "break_response_code"
+        ],
+        "properties": {
+          "break_response_code": {
+            "type": "integer",
+            "default": 502
+          },
+          "max_breaker_sec": {
+            "type": "integer",
+            "default": 300
+          }
+        }
+      }
+    },
+    {
+      "name": "limit-conn",
+      "subsystem": "http",
+      "category": "流量控制",
+      "priority": 1003,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access",
+        "log"
+      ],
+      "desc": "按维度限制并发连接数，保护后端线程池",
+      "schema": {
+        "required": [
+          "conn",
+          "burst",
+          "default_conn_delay",
+          "key"
+        ],
+        "properties": {
+          "conn": {
+            "type": "integer",
+            "default": 100
+          },
+          "burst": {
+            "type": "integer",
+            "default": 50
+          },
+          "default_conn_delay": {
+            "type": "number",
+            "default": 0.1
+          },
+          "key": {
+            "type": "string",
+            "default": "remote_addr"
+          },
+          "rejected_code": {
+            "type": "integer",
+            "default": 503
+          }
+        }
+      }
+    },
+    {
+      "name": "limit-count",
+      "subsystem": "http",
+      "category": "流量控制",
+      "priority": 1002,
+      "loaded": true,
+      "custom": false,
+      "hasMetadataSchema": true,
+      "phases": [
+        "access"
+      ],
+      "desc": "固定时间窗口请求配额限流，支持 local / redis / redis-cluster",
+      "schema": {
+        "required": [
+          "count",
+          "time_window"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "default": 100
+          },
+          "time_window": {
+            "type": "integer",
+            "default": 60
+          },
+          "key_type": {
+            "type": "string",
+            "default": "var"
+          },
+          "key": {
+            "type": "string",
+            "default": "remote_addr"
+          },
+          "policy": {
+            "type": "string",
+            "default": "local"
+          },
+          "rejected_code": {
+            "type": "integer",
+            "default": 429
+          }
+        }
+      }
+    },
+    {
+      "name": "limit-req",
+      "subsystem": "http",
+      "category": "流量控制",
+      "priority": 1001,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "漏桶算法平滑限流，控制每秒请求速率（rate/burst）",
+      "schema": {
+        "required": [
+          "rate",
+          "burst",
+          "key"
+        ],
+        "properties": {
+          "rate": {
+            "type": "number",
+            "default": 50
+          },
+          "burst": {
+            "type": "number",
+            "default": 20
+          },
+          "key": {
+            "type": "string",
+            "default": "remote_addr"
+          },
+          "rejected_code": {
+            "type": "integer",
+            "default": 503
+          }
+        }
+      }
+    },
+    {
+      "name": "traffic-split",
+      "subsystem": "http",
+      "category": "灰度发布",
+      "priority": 966,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "基于条件匹配（vars）与加权上游实现金丝雀/蓝绿灰度发布",
+      "schema": {
+        "properties": {
+          "rules": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "redirect",
+      "subsystem": "http",
+      "category": "请求转换",
+      "priority": 900,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "HTTP 301/302 重定向或强制 HTTPS 跳转",
+      "schema": {
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "ret_code": {
+            "type": "integer",
+            "default": 302
+          },
+          "http_to_https": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "response-rewrite",
+      "subsystem": "http",
+      "category": "请求转换",
+      "priority": 899,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "header_filter",
+        "body_filter"
+      ],
+      "desc": "改写返回客户端的状态码、响应头（如 Cache-Control）或静态 Body",
+      "schema": {
+        "properties": {
+          "status_code": {
+            "type": "integer"
+          },
+          "body": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "name": "grpc-transcode",
+      "subsystem": "http",
+      "category": "协议代理",
+      "priority": 506,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access",
+        "header_filter",
+        "body_filter"
+      ],
+      "desc": "HTTP/JSON 到后端 gRPC 协议转换（需绑定 Proto 资源）",
+      "schema": {
+        "required": [
+          "proto_id",
+          "service",
+          "method"
+        ],
+        "properties": {
+          "proto_id": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "prometheus",
+      "subsystem": "http",
+      "category": "可观测性",
+      "priority": 500,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "log"
+      ],
+      "desc": "暴露路由级 Prometheus 指标（当前生产已加载但 0 路由挂载）",
+      "schema": {
+        "properties": {
+          "prefer_name": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
+    },
+    {
+      "name": "http-logger",
+      "subsystem": "http",
+      "category": "日志记录",
+      "priority": 410,
+      "loaded": true,
+      "custom": false,
+      "hasMetadataSchema": true,
+      "phases": [
+        "body_filter",
+        "log"
+      ],
+      "desc": "批量通过 HTTP/HTTPS 推送访问日志至外部采集端",
+      "schema": {
+        "required": [
+          "uri"
+        ],
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "batch_max_size": {
+            "type": "integer",
+            "default": 1000
+          },
+          "timeout": {
+            "type": "integer",
+            "default": 3
+          }
+        }
+      }
+    },
+    {
+      "name": "serverless-pre-function",
+      "subsystem": "http",
+      "category": "Serverless",
+      "priority": 10000,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite",
+        "access"
+      ],
+      "desc": "在内置插件前执行自定义 Lua 代码片段（高危，修改需二次确认）",
+      "schema": {
+        "required": [
+          "functions"
+        ],
+        "properties": {
+          "phase": {
+            "type": "string",
+            "default": "rewrite"
+          },
+          "functions": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "ip-restriction",
+      "subsystem": "stream",
+      "category": "四层代理",
+      "priority": 3000,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "preread"
+      ],
+      "desc": "四层 TCP/UDP 客户端 IP 白名单与黑名单控制",
+      "schema": {
+        "properties": {
+          "whitelist": {
+            "type": "array"
+          },
+          "blacklist": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "limit-conn",
+      "subsystem": "stream",
+      "category": "四层代理",
+      "priority": 1003,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "preread",
+        "log"
+      ],
+      "desc": "四层 TCP 并发连接数限制",
+      "schema": {
+        "required": [
+          "conn",
+          "burst",
+          "default_conn_delay",
+          "key"
+        ],
+        "properties": {
+          "conn": {
+            "type": "integer",
+            "default": 100
+          },
+          "burst": {
+            "type": "integer",
+            "default": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "mqtt-proxy",
+      "subsystem": "stream",
+      "category": "四层代理",
+      "priority": 1000,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "preread"
+      ],
+      "desc": "基于 MQTT client_id 的四层会话一致性路由",
+      "schema": {
+        "required": [
+          "protocol_name",
+          "protocol_level"
+        ],
+        "properties": {
+          "protocol_name": {
+            "type": "string",
+            "default": "MQTT"
+          },
+          "protocol_level": {
+            "type": "integer",
+            "default": 4
+          }
+        }
+      }
+    },
+    {
+      "name": "traffic-split",
+      "subsystem": "stream",
+      "category": "四层代理",
+      "priority": 966,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "preread"
+      ],
+      "desc": "四层 TCP 流量按权重拆分",
+      "schema": {
+        "properties": {
+          "rules": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "syslog",
+      "subsystem": "stream",
+      "category": "四层代理",
+      "priority": 401,
+      "loaded": true,
+      "custom": false,
+      "hasMetadataSchema": true,
+      "phases": [
+        "log"
+      ],
+      "desc": "四层连接日志推送至 Syslog 服务器",
+      "schema": {
+        "required": [
+          "host",
+          "port"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "default": 514
+          }
+        }
+      }
+    },
+    {
+      "name": "ai-proxy",
+      "subsystem": "http",
+      "category": "AI 网关",
+      "priority": 1040,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "access",
+        "log"
+      ],
+      "desc": "APISIX 3.15.0 原生大模型代理（支持 OpenAI / Anthropic / Gemini / DeepSeek）",
+      "schema": {
+        "required": [
+          "provider",
+          "auth"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "default": "openai"
+          }
+        }
+      }
+    },
+    {
+      "name": "ai-proxy-multi",
+      "subsystem": "http",
+      "category": "AI 网关",
+      "priority": 1041,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "access",
+        "before_proxy",
+        "log"
+      ],
+      "desc": "多大模型实例加权负载均衡与故障转移（支持优先级 Fallback）",
+      "schema": {
+        "required": [
+          "instances"
+        ],
+        "properties": {
+          "instances": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "ai-rate-limiting",
+      "subsystem": "http",
+      "category": "AI 网关",
+      "priority": 1030,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "access",
+        "log"
+      ],
+      "desc": "基于 LLM Token 消耗量（Prompt/Completion/Total）的智能配额限流",
+      "schema": {
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 10000
+          },
+          "time_window": {
+            "type": "integer",
+            "default": 60
+          }
+        }
+      }
+    },
+    {
+      "name": "ai-prompt-guard",
+      "subsystem": "http",
+      "category": "AI 网关",
+      "priority": 1072,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "Prompt 注入防护与敏感词黑/白名单拦截",
+      "schema": {
+        "properties": {
+          "allow_patterns": {
+            "type": "array"
+          },
+          "deny_patterns": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "mcp-bridge",
+      "subsystem": "http",
+      "category": "AI 网关",
+      "priority": 510,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "APISIX 3.15.0 原生 Model Context Protocol（MCP）stdio/SSE 桥接代理",
+      "schema": {
+        "properties": {
+          "command": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "chaitin-waf",
+      "subsystem": "http",
+      "category": "安全防护",
+      "priority": 2700,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "access",
+        "header_filter"
+      ],
+      "desc": "对接长亭雷池 WAF 检测引擎执行语义级安全防护",
+      "schema": {}
+    },
+    {
+      "name": "opentelemetry",
+      "subsystem": "http",
+      "category": "可观测性",
+      "priority": 12009,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "rewrite",
+        "delayed_body_filter",
+        "log"
+      ],
+      "desc": "原生 OTLP 分布式链路追踪上报",
+      "schema": {}
+    },
+    {
+      "name": "clickhouse-logger",
+      "subsystem": "http",
+      "category": "日志记录",
+      "priority": 398,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "body_filter",
+        "log"
+      ],
+      "desc": "原生批量直写 ClickHouse 访问日志",
+      "schema": {}
+    },
+    {
+      "name": "multi-auth",
+      "subsystem": "http",
+      "category": "身份认证",
+      "priority": 2600,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "在同一路由上组合多种认证方式（满足其一即放行）",
+      "schema": {}
+    },
+    {
+      "name": "body-transformer",
+      "subsystem": "http",
+      "category": "请求转换",
+      "priority": 1080,
+      "loaded": false,
+      "custom": false,
+      "phases": [
+        "rewrite",
+        "header_filter",
+        "body_filter"
+      ],
+      "desc": "JSON / XML 请求与响应体结构转换",
+      "schema": {}
+    },
+    {
+      "name": "wolf-rbac",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 2555,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "hmac-auth",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 2530,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      },
+      "hasConsumerSchema": true
+    },
+    {
+      "name": "referer-restriction",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 2990,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "consumer-restriction",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 2400,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "authz-keycloak",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 2000,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "request-validation",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 2800,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "request-id",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 12015,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite",
+        "header_filter"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "header_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "include_in_response": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "zipkin",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 12011,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite",
+        "access",
+        "header_filter",
+        "log"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "sls-logger",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 406,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "body_filter",
+        "log"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      },
+      "hasMetadataSchema": true
+    },
+    {
+      "name": "tcp-logger",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 405,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "body_filter",
+        "log"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      },
+      "hasMetadataSchema": true
+    },
+    {
+      "name": "kafka-logger",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 403,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access",
+        "body_filter",
+        "log"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      },
+      "hasMetadataSchema": true
+    },
+    {
+      "name": "syslog",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 401,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "body_filter",
+        "log"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      },
+      "hasMetadataSchema": true
+    },
+    {
+      "name": "udp-logger",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 400,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "body_filter",
+        "log"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      },
+      "hasMetadataSchema": true
+    },
+    {
+      "name": "dubbo-proxy",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 507,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "fault-injection",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 11000,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "proxy-cache",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 1085,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "access",
+        "header_filter",
+        "body_filter"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "serverless-post-function",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": -2000,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "rewrite",
+        "access",
+        "before_proxy",
+        "header_filter",
+        "body_filter",
+        "log"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "batch-requests",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 4010,
+      "loaded": true,
+      "custom": false,
+      "phases": [],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      },
+      "hasMetadataSchema": true
+    },
+    {
+      "name": "node-status",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 1000,
+      "loaded": true,
+      "custom": false,
+      "phases": [],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "echo",
+      "subsystem": "http",
+      "category": "HTTP",
+      "priority": 412,
+      "loaded": true,
+      "custom": false,
+      "phases": [
+        "header_filter",
+        "body_filter"
+      ],
+      "desc": "",
+      "schema": {
+        "type": "object"
+      }
+    }
+  ],
+  "templates": [
+    {
+      "id": "tpl-forward-auth",
+      "name": "External Forward Auth",
+      "plugin": "forward-auth",
+      "desc": "Forward authorization headers to an external identity verifier and inject principal headers upstream",
+      "config": {
+        "uri": "https://auth.example.com/verify",
+        "request_method": "GET",
+        "request_headers": [
+          "Authorization",
+          "X-Original-URI",
+          "X-Original-Method"
+        ],
+        "upstream_headers": [
+          "X-User-Id",
+          "X-Username",
+          "X-User-Roles"
+        ],
+        "client_headers": [
+          "WWW-Authenticate"
+        ],
+        "timeout": 3000,
+        "ssl_verify": true
+      }
+    },
+    {
+      "id": "tpl-rate-limit",
+      "name": "Standard API Rate Limit (600/min)",
+      "plugin": "limit-count",
+      "desc": "Protect public APIs with a local 600 requests/minute sliding quota per client IP",
+      "config": {
+        "count": 600,
+        "time_window": 60,
+        "key": "remote_addr",
+        "key_type": "var",
+        "policy": "local",
+        "rejected_code": 429,
+        "rejected_msg": "Too many requests"
+      }
+    },
+    {
+      "id": "tpl-real-ip",
+      "name": "Trusted Proxy Real-IP",
+      "plugin": "real-ip",
+      "desc": "Trust private RFC1918 ingress proxies and extract real client IP from X-Forwarded-For",
+      "config": {
+        "source": "http_x_forwarded_for",
+        "trusted_addresses": [
+          "10.0.0.0/8",
+          "192.168.0.0/16"
+        ],
+        "recursive": true
+      }
+    },
+    {
+      "id": "tpl-cors-safe",
+      "name": "Strict CORS Whitelist",
+      "plugin": "cors",
+      "desc": "Allow credentialed browser calls only from explicit application origins",
+      "config": {
+        "allow_origins": "https://app.example.com,https://admin.example.com",
+        "allow_methods": "GET,POST,PUT,DELETE,OPTIONS",
+        "allow_headers": "Authorization,Content-Type,X-Request-Id",
+        "expose_headers": "X-Request-Id",
+        "max_age": 3600,
+        "allow_credential": true
+      }
+    }
+  ],
+  "environments": {
+    "prod": {
+      "name": "PROD · Cluster (Demo)",
+      "description": "3-node production demo cluster (in-memory mock Admin API)",
+      "endpoints": [
+        {
+          "url": "http://10.0.1.11:9180",
+          "alias": "gateway-node-1",
+          "latency_ms": 6
+        },
+        {
+          "url": "http://10.0.1.12:9180",
+          "alias": "gateway-node-2",
+          "latency_ms": 7
+        },
+        {
+          "url": "http://10.0.1.13:9180",
+          "alias": "gateway-node-3",
+          "latency_ms": 5
+        }
+      ],
+      "resources": {
+        "routes": [
+          {
+            "id": "auth-public-api",
+            "name": "auth-public-api",
+            "desc": "Public authentication & OIDC discovery endpoints (no forward-auth)",
+            "hosts": [
+              "auth.example.com"
+            ],
+            "uris": [
+              "/.well-known/*",
+              "/oauth2/token",
+              "/oauth2/jwks",
+              "/api/auth/login"
+            ],
+            "methods": [
+              "GET",
+              "POST",
+              "OPTIONS"
+            ],
+            "priority": 20,
+            "status": 1,
+            "upstream_id": "upstream-auth-service",
+            "plugins": {
+              "real-ip": {
+                "source": "http_x_forwarded_for",
+                "trusted_addresses": [
+                  "10.0.0.0/8"
+                ],
+                "recursive": true
+              },
+              "cors": {
+                "allow_origins": "https://app.example.com",
+                "allow_methods": "GET,POST,OPTIONS",
+                "allow_credential": true
+              }
+            },
+            "create_time": 1765000000,
+            "update_time": 1765120000
+          },
+          {
+            "id": "auth-biz-api",
+            "name": "auth-biz-api",
+            "desc": "Protected identity API behind external forward-auth and rate limiting",
+            "hosts": [
+              "auth.example.com"
+            ],
+            "uris": [
+              "/api/v1/users/*",
+              "/api/v1/roles/*"
+            ],
+            "methods": [
+              "GET",
+              "POST",
+              "PUT",
+              "DELETE"
+            ],
+            "priority": 10,
+            "status": 1,
+            "upstream_id": "upstream-auth-service",
+            "plugins": {
+              "real-ip": {
+                "source": "http_x_forwarded_for",
+                "trusted_addresses": [
+                  "10.0.0.0/8"
+                ],
+                "recursive": true
+              },
+              "forward-auth": {
+                "uri": "https://auth.example.com/verify",
+                "request_method": "GET",
+                "request_headers": [
+                  "Authorization",
+                  "X-Original-URI",
+                  "X-Original-Method"
+                ],
+                "upstream_headers": [
+                  "X-User-Id",
+                  "X-Username",
+                  "X-User-Roles"
+                ],
+                "client_headers": [
+                  "WWW-Authenticate"
+                ],
+                "timeout": 3000
+              },
+              "limit-count": {
+                "count": 1000,
+                "time_window": 60,
+                "key": "remote_addr",
+                "policy": "local",
+                "rejected_code": 429
+              }
+            },
+            "create_time": 1765000100,
+            "update_time": 1765150000
+          },
+          {
+            "id": "users-prod-api",
+            "name": "users-prod-api",
+            "desc": "User profile API with prefix rewrite and forward-auth",
+            "hosts": [
+              "api.example.com"
+            ],
+            "uris": [
+              "/users/*"
+            ],
+            "methods": [
+              "GET",
+              "POST",
+              "PUT"
+            ],
+            "priority": 10,
+            "status": 1,
+            "upstream_id": "upstream-users-api",
+            "plugins": {
+              "proxy-rewrite": {
+                "regex_uri": [
+                  "^/users/(.*)",
+                  "/v1/users/$1"
+                ]
+              },
+              "forward-auth": {
+                "uri": "https://auth.example.com/verify",
+                "request_method": "GET",
+                "request_headers": [
+                  "Authorization"
+                ],
+                "upstream_headers": [
+                  "X-User-Id",
+                  "X-Username"
+                ],
+                "client_headers": [
+                  "WWW-Authenticate"
+                ],
+                "timeout": 3000
+              }
+            },
+            "create_time": 1765000200,
+            "update_time": 1765140000
+          },
+          {
+            "id": "portal-gateway-api",
+            "name": "portal-gateway-api",
+            "desc": "Portal API inheriting upstream, host, WebSocket and plugins from svc-portal-auth",
+            "uris": [
+              "/portal/api/*"
+            ],
+            "service_id": "svc-portal-auth",
+            "priority": 10,
+            "status": 1,
+            "create_time": 1765000300,
+            "update_time": 1765130000
+          },
+          {
+            "id": "portal-biz-api",
+            "name": "portal-biz-api",
+            "desc": "Portal business API: inherits real-ip from svc-portal-auth and overrides upstream & forward-auth",
+            "hosts": [
+              "biz.example.com"
+            ],
+            "uris": [
+              "/biz/api/*"
+            ],
+            "service_id": "svc-portal-auth",
+            "upstream_id": "upstream-portal-biz",
+            "priority": 15,
+            "status": 1,
+            "plugins": {
+              "forward-auth": {
+                "uri": "https://auth.example.com/verify",
+                "request_method": "GET",
+                "request_headers": [
+                  "Authorization",
+                  "X-Tenant-Id"
+                ],
+                "upstream_headers": [
+                  "X-User-Id",
+                  "X-Tenant-Id",
+                  "X-User-Roles"
+                ],
+                "client_headers": [
+                  "WWW-Authenticate"
+                ],
+                "timeout": 2500
+              }
+            },
+            "create_time": 1765000400,
+            "update_time": 1765160000
+          },
+          {
+            "id": "route-drift-sample",
+            "name": "crm-customer-api",
+            "desc": "Customer microservice route (demo of external drift vs console snapshot)",
+            "hosts": [
+              "crm.example.com"
+            ],
+            "uris": [
+              "/crm/v1/*"
+            ],
+            "methods": [
+              "GET",
+              "POST"
+            ],
+            "priority": 10,
+            "status": 1,
+            "upstream_id": "upstream-crm-api",
+            "plugins": {
+              "limit-count": {
+                "count": 300,
+                "time_window": 60,
+                "key": "remote_addr",
+                "policy": "local",
+                "rejected_code": 429
+              }
+            },
+            "create_time": 1765000500,
+            "update_time": 1765170000
+          },
+          {
+            "id": "legacy-disabled-route",
+            "name": "legacy-port-81",
+            "desc": "Disabled legacy route matching server_port == 81",
+            "uris": [
+              "/legacy/*"
+            ],
+            "vars": [
+              [
+                "server_port",
+                "==",
+                "81"
+              ]
+            ],
+            "status": 0,
+            "upstream_id": "upstream-orders-https",
+            "create_time": 1765000600,
+            "update_time": 1765050000
+          }
+        ],
+        "stream_routes": [
+          {
+            "id": "stream-grpc-demo",
+            "desc": "L4 gRPC proxy route",
+            "server_port": 9100,
+            "upstream_id": "upstream-grpc-demo",
+            "update_time": 1765100000
+          }
+        ],
+        "services": [
+          {
+            "id": "svc-portal-auth",
+            "name": "portal-auth-service",
+            "desc": "Shared portal ingress service providing default upstream, host, WebSocket and real-ip + forward-auth",
+            "hosts": [
+              "portal.example.com"
+            ],
+            "enable_websocket": true,
+            "upstream_id": "upstream-portal-gw",
+            "plugins": {
+              "real-ip": {
+                "source": "http_x_forwarded_for",
+                "trusted_addresses": [
+                  "10.0.0.0/8"
+                ],
+                "recursive": true
+              },
+              "forward-auth": {
+                "uri": "https://auth.example.com/verify",
+                "request_method": "GET",
+                "request_headers": [
+                  "Authorization"
+                ],
+                "upstream_headers": [
+                  "X-User-Id",
+                  "X-Username"
+                ],
+                "client_headers": [
+                  "WWW-Authenticate"
+                ],
+                "timeout": 3000
+              }
+            },
+            "create_time": 1765000000,
+            "update_time": 1765110000
+          }
+        ],
+        "upstreams": [
+          {
+            "id": "upstream-auth-service",
+            "name": "auth-service",
+            "desc": "3-node identity backend cluster",
+            "type": "roundrobin",
+            "scheme": "http",
+            "nodes": [
+              {
+                "host": "10.0.10.11",
+                "port": 8080,
+                "weight": 100
+              },
+              {
+                "host": "10.0.10.12",
+                "port": 8080,
+                "weight": 100
+              },
+              {
+                "host": "10.0.10.13",
+                "port": 8080,
+                "weight": 100
+              }
+            ],
+            "timeout": {
+              "connect": 3,
+              "send": 6,
+              "read": 6
+            },
+            "update_time": 1765100000
+          },
+          {
+            "id": "upstream-portal-gw",
+            "name": "portal-gateway",
+            "desc": "Portal core upstream",
+            "type": "roundrobin",
+            "scheme": "http",
+            "nodes": [
+              {
+                "host": "10.0.11.21",
+                "port": 8080,
+                "weight": 100
+              },
+              {
+                "host": "10.0.11.22",
+                "port": 8080,
+                "weight": 100
+              }
+            ],
+            "update_time": 1765100100
+          },
+          {
+            "id": "upstream-portal-biz",
+            "name": "portal-biz",
+            "desc": "Portal business service upstream",
+            "type": "roundrobin",
+            "scheme": "http",
+            "nodes": [
+              {
+                "host": "10.0.11.31",
+                "port": 8080,
+                "weight": 80
+              },
+              {
+                "host": "10.0.11.32",
+                "port": 8080,
+                "weight": 20
+              }
+            ],
+            "update_time": 1765100200
+          },
+          {
+            "id": "upstream-users-api",
+            "name": "users-service",
+            "desc": "User profile backend",
+            "type": "roundrobin",
+            "scheme": "http",
+            "nodes": [
+              {
+                "host": "10.0.12.11",
+                "port": 8081,
+                "weight": 100
+              }
+            ],
+            "update_time": 1765100300
+          },
+          {
+            "id": "upstream-crm-api",
+            "name": "crm-service",
+            "desc": "Customer microservice backend",
+            "type": "roundrobin",
+            "scheme": "http",
+            "nodes": [
+              {
+                "host": "10.0.12.21",
+                "port": 8082,
+                "weight": 100
+              }
+            ],
+            "update_time": 1765100400
+          },
+          {
+            "id": "upstream-orders-https",
+            "name": "orders-https-api",
+            "desc": "External HTTPS domain upstream (pass_host=node)",
+            "type": "roundrobin",
+            "scheme": "https",
+            "pass_host": "node",
+            "nodes": [
+              {
+                "host": "orders.example.com",
+                "port": 443,
+                "weight": 1
+              }
+            ],
+            "update_time": 1765100500
+          },
+          {
+            "id": "upstream-grpc-demo",
+            "name": "grpc-backend",
+            "desc": "L4 TCP/gRPC backend upstream",
+            "type": "roundrobin",
+            "scheme": "grpc",
+            "nodes": [
+              {
+                "host": "10.0.15.11",
+                "port": 9848,
+                "weight": 1
+              },
+              {
+                "host": "10.0.15.12",
+                "port": 9848,
+                "weight": 1
+              }
+            ],
+            "update_time": 1765100600
+          }
+        ],
+        "protos": [],
+        "consumers": [],
+        "credentials": [],
+        "consumer_groups": [],
+        "plugin_configs": [],
+        "global_rules": [],
+        "plugin_metadata": [],
+        "ssls": [],
+        "secrets": []
+      },
+      "snapshots": [
+        {
+          "id": "snap-p-105",
+          "resource_type": "routes",
+          "resource_id": "portal-biz-api",
+          "resource_name": "portal-biz-api",
+          "version_no": 2,
+          "action": "update",
+          "operator": "operator",
+          "status": "success",
+          "summary": "Override forward-auth with X-Tenant-Id header propagation",
+          "created_at": "2026-12-06 14:20:00",
+          "payload": {
+            "id": "portal-biz-api",
+            "name": "portal-biz-api",
+            "desc": "Portal business API: inherits real-ip from svc-portal-auth and overrides upstream & forward-auth",
+            "hosts": [
+              "biz.example.com"
+            ],
+            "uris": [
+              "/biz/api/*"
+            ],
+            "service_id": "svc-portal-auth",
+            "upstream_id": "upstream-portal-biz",
+            "priority": 15,
+            "status": 1,
+            "plugins": {
+              "forward-auth": {
+                "uri": "https://auth.example.com/verify",
+                "request_method": "GET",
+                "request_headers": [
+                  "Authorization",
+                  "X-Tenant-Id"
+                ],
+                "upstream_headers": [
+                  "X-User-Id",
+                  "X-Tenant-Id",
+                  "X-User-Roles"
+                ],
+                "client_headers": [
+                  "WWW-Authenticate"
+                ],
+                "timeout": 2500
+              }
+            },
+            "create_time": 1765000400,
+            "update_time": 1765160000
+          }
+        },
+        {
+          "id": "snap-p-104b",
+          "resource_type": "routes",
+          "resource_id": "portal-biz-api",
+          "resource_name": "portal-biz-api",
+          "version_no": 1,
+          "action": "create",
+          "operator": "admin",
+          "status": "success",
+          "summary": "Initial portal-biz-api route bound to svc-portal-auth",
+          "created_at": "2026-12-05 10:15:00",
+          "payload": {
+            "id": "portal-biz-api",
+            "name": "portal-biz-api",
+            "hosts": [
+              "biz.example.com"
+            ],
+            "uris": [
+              "/biz/api/*"
+            ],
+            "service_id": "svc-portal-auth",
+            "upstream_id": "upstream-portal-biz",
+            "priority": 15,
+            "status": 1
+          }
+        },
+        {
+          "id": "snap-p-100s",
+          "resource_type": "services",
+          "resource_id": "svc-portal-auth",
+          "resource_name": "portal-auth-service",
+          "version_no": 1,
+          "action": "create",
+          "operator": "admin",
+          "status": "success",
+          "summary": "Initialize shared portal auth service",
+          "created_at": "2026-12-05 09:30:00",
+          "payload": {
+            "id": "svc-portal-auth",
+            "name": "portal-auth-service",
+            "desc": "Shared portal ingress service providing default upstream, host, WebSocket and real-ip + forward-auth",
+            "hosts": [
+              "portal.example.com"
+            ],
+            "enable_websocket": true,
+            "upstream_id": "upstream-portal-gw",
+            "plugins": {
+              "real-ip": {
+                "source": "http_x_forwarded_for",
+                "trusted_addresses": [
+                  "10.0.0.0/8"
+                ],
+                "recursive": true
+              },
+              "forward-auth": {
+                "uri": "https://auth.example.com/verify",
+                "request_method": "GET",
+                "request_headers": [
+                  "Authorization"
+                ],
+                "upstream_headers": [
+                  "X-User-Id",
+                  "X-Username"
+                ],
+                "client_headers": [
+                  "WWW-Authenticate"
+                ],
+                "timeout": 3000
+              }
+            },
+            "create_time": 1765000000,
+            "update_time": 1765110000
+          }
+        },
+        {
+          "id": "snap-p-104",
+          "resource_type": "routes",
+          "resource_id": "auth-biz-api",
+          "resource_name": "auth-biz-api",
+          "version_no": 3,
+          "action": "update",
+          "operator": "operator",
+          "status": "success",
+          "summary": "Enable limit-count 1000/min on auth-biz-api",
+          "created_at": "2026-12-06 16:45:00",
+          "payload": {
+            "id": "auth-biz-api",
+            "name": "auth-biz-api",
+            "desc": "Protected identity API behind external forward-auth and rate limiting",
+            "hosts": [
+              "auth.example.com"
+            ],
+            "uris": [
+              "/api/v1/users/*",
+              "/api/v1/roles/*"
+            ],
+            "methods": [
+              "GET",
+              "POST",
+              "PUT",
+              "DELETE"
+            ],
+            "priority": 10,
+            "status": 1,
+            "upstream_id": "upstream-auth-service",
+            "plugins": {
+              "real-ip": {
+                "source": "http_x_forwarded_for",
+                "trusted_addresses": [
+                  "10.0.0.0/8"
+                ],
+                "recursive": true
+              },
+              "forward-auth": {
+                "uri": "https://auth.example.com/verify",
+                "request_method": "GET",
+                "request_headers": [
+                  "Authorization",
+                  "X-Original-URI",
+                  "X-Original-Method"
+                ],
+                "upstream_headers": [
+                  "X-User-Id",
+                  "X-Username",
+                  "X-User-Roles"
+                ],
+                "client_headers": [
+                  "WWW-Authenticate"
+                ],
+                "timeout": 3000
+              },
+              "limit-count": {
+                "count": 1000,
+                "time_window": 60,
+                "key": "remote_addr",
+                "policy": "local",
+                "rejected_code": 429
+              }
+            },
+            "create_time": 1765000100,
+            "update_time": 1765150000
+          }
+        },
+        {
+          "id": "snap-p-103",
+          "resource_type": "routes",
+          "resource_id": "auth-biz-api",
+          "resource_name": "auth-biz-api",
+          "version_no": 2,
+          "action": "update",
+          "operator": "operator",
+          "status": "success",
+          "summary": "Attach forward-auth verifier to auth-biz-api",
+          "created_at": "2026-12-06 11:00:00",
+          "payload": {
+            "id": "auth-biz-api",
+            "name": "auth-biz-api",
+            "hosts": [
+              "auth.example.com"
+            ],
+            "uris": [
+              "/api/v1/users/*",
+              "/api/v1/roles/*"
+            ],
+            "methods": [
+              "GET",
+              "POST",
+              "PUT",
+              "DELETE"
+            ],
+            "priority": 10,
+            "status": 1,
+            "upstream_id": "upstream-auth-service",
+            "plugins": {
+              "real-ip": {
+                "source": "http_x_forwarded_for",
+                "trusted_addresses": [
+                  "10.0.0.0/8"
+                ],
+                "recursive": true
+              }
+            }
+          }
+        },
+        {
+          "id": "snap-p-102",
+          "resource_type": "routes",
+          "resource_id": "legacy-promo-api",
+          "resource_name": "legacy-promo-api (deleted, restorable)",
+          "version_no": 2,
+          "action": "delete",
+          "operator": "admin",
+          "status": "deleted",
+          "summary": "Retire seasonal promo route with backup snapshot",
+          "created_at": "2026-12-06 18:10:00",
+          "payload": {
+            "id": "legacy-promo-api",
+            "name": "legacy-promo-api",
+            "hosts": [
+              "promo.example.com"
+            ],
+            "uris": [
+              "/promo/*"
+            ],
+            "methods": [
+              "GET"
+            ],
+            "status": 1,
+            "upstream_id": "upstream-users-api"
+          }
+        },
+        {
+          "id": "snap-p-101",
+          "resource_type": "routes",
+          "resource_id": "route-drift-sample",
+          "resource_name": "crm-customer-api",
+          "version_no": 1,
+          "action": "create",
+          "operator": "operator",
+          "status": "success",
+          "summary": "Initial CRM route before external Admin API modification",
+          "created_at": "2026-12-05 15:00:00",
+          "payload": {
+            "id": "route-drift-sample",
+            "name": "crm-customer-api",
+            "hosts": [
+              "crm.example.com"
+            ],
+            "uris": [
+              "/crm/v1/*"
+            ],
+            "methods": [
+              "GET",
+              "POST"
+            ],
+            "priority": 10,
+            "status": 1,
+            "upstream_id": "upstream-crm-api",
+            "plugins": {
+              "limit-count": {
+                "count": 120,
+                "time_window": 60,
+                "key": "remote_addr",
+                "policy": "local",
+                "rejected_code": 429
+              }
+            }
+          }
+        }
+      ],
+      "logs": [
+        {
+          "id": "log-1",
+          "time": "2026-12-06 16:45:00",
+          "operator": "operator",
+          "ip": "10.0.5.21",
+          "action": "UPDATE",
+          "resource_type": "routes",
+          "resource_id": "auth-biz-api",
+          "version": "v3",
+          "result": "success",
+          "note": "Enable rate limiting"
+        },
+        {
+          "id": "log-2",
+          "time": "2026-12-06 18:10:00",
+          "operator": "admin",
+          "ip": "10.0.5.10",
+          "action": "DELETE",
+          "resource_type": "routes",
+          "resource_id": "legacy-promo-api",
+          "version": "v2",
+          "result": "success",
+          "note": "Retire legacy promo route"
+        },
+        {
+          "id": "log-3",
+          "time": "2026-12-05 15:00:00",
+          "operator": "operator",
+          "ip": "10.0.5.21",
+          "action": "CREATE",
+          "resource_type": "routes",
+          "resource_id": "route-drift-sample",
+          "version": "v1",
+          "result": "success",
+          "note": "Create CRM route"
+        }
+      ]
+    },
+    "test": {
+      "name": "TEST · Sandbox (Demo)",
+      "description": "Single-node staging demo environment (in-memory mock Admin API)",
+      "endpoints": [
+        {
+          "url": "http://10.0.2.10:9180",
+          "alias": "gateway-test-1",
+          "latency_ms": 4
+        }
+      ],
+      "resources": {
+        "routes": [
+          {
+            "id": "test-auth-api",
+            "name": "test-auth-api",
+            "desc": "Staging auth catchall route",
+            "hosts": [
+              "beta-auth.example.com"
+            ],
+            "uris": [
+              "/*"
+            ],
+            "priority": 1,
+            "status": 1,
+            "upstream_id": "upstream-test-auth",
+            "plugins": {
+              "real-ip": {
+                "source": "http_x_forwarded_for",
+                "trusted_addresses": [
+                  "10.0.0.0/8"
+                ],
+                "recursive": true
+              }
+            },
+            "create_time": 1765001000,
+            "update_time": 1765110000
+          },
+          {
+            "id": "test-orders-api",
+            "name": "orders-open-api",
+            "desc": "Staging open API inheriting upstream & real-ip from svc-orders-app, overriding limit-count to 1000/60s",
+            "uris": [
+              "/orders/v1/*"
+            ],
+            "service_id": "svc-orders-app",
+            "priority": 10,
+            "status": 1,
+            "plugins": {
+              "limit-count": {
+                "count": 1000,
+                "time_window": 60,
+                "key": "remote_addr",
+                "policy": "local",
+                "rejected_code": 429
+              }
+            },
+            "create_time": 1765001100,
+            "update_time": 1765125000
+          },
+          {
+            "id": "test-orders-machine",
+            "name": "orders-machine-api",
+            "desc": "Staging machine-to-machine route with key-auth",
+            "hosts": [
+              "beta-orders.example.com"
+            ],
+            "uris": [
+              "/m2m/orders/*"
+            ],
+            "upstream_id": "upstream-orders-app",
+            "priority": 12,
+            "status": 1,
+            "plugins": {
+              "key-auth": {}
+            },
+            "create_time": 1765001200,
+            "update_time": 1765126000
+          }
+        ],
+        "stream_routes": [
+          {
+            "id": "stream-grpc-test",
+            "desc": "Unbound stream port demo (1081 vs 9100)",
+            "server_port": 1081,
+            "upstream_id": "upstream-grpc-demo",
+            "update_time": 1765105000
+          }
+        ],
+        "services": [
+          {
+            "id": "svc-test-auth",
+            "name": "staging-auth-service",
+            "desc": "Staging shared auth service",
+            "hosts": [
+              "beta-api.example.com"
+            ],
+            "upstream_id": "upstream-test-auth",
+            "plugins": {
+              "forward-auth": {
+                "uri": "https://beta-auth.example.com/verify",
+                "request_method": "GET",
+                "request_headers": [
+                  "Authorization"
+                ],
+                "upstream_headers": [
+                  "X-User-Id"
+                ],
+                "timeout": 3000
+              }
+            },
+            "update_time": 1765101000
+          },
+          {
+            "id": "svc-orders-app",
+            "name": "orders-app-service",
+            "desc": "Orders open platform service providing default upstream, host, real-ip and base 500/60s rate limit",
+            "hosts": [
+              "beta-orders.example.com"
+            ],
+            "upstream_id": "upstream-orders-app",
+            "plugins": {
+              "real-ip": {
+                "source": "http_x_forwarded_for",
+                "trusted_addresses": [
+                  "10.0.0.0/8"
+                ],
+                "recursive": true
+              },
+              "limit-count": {
+                "count": 500,
+                "time_window": 60,
+                "key": "remote_addr",
+                "policy": "local",
+                "rejected_code": 429
+              }
+            },
+            "update_time": 1765102000
+          }
+        ],
+        "upstreams": [
+          {
+            "id": "upstream-test-auth",
+            "name": "staging-auth-backend",
+            "desc": "Single-node staging auth backend",
+            "type": "roundrobin",
+            "scheme": "http",
+            "nodes": [
+              {
+                "host": "10.0.20.11",
+                "port": 8080,
+                "weight": 100
+              }
+            ],
+            "update_time": 1765101000
+          },
+          {
+            "id": "upstream-orders-app",
+            "name": "orders-app-backend",
+            "desc": "Staging orders service upstream",
+            "type": "roundrobin",
+            "scheme": "http",
+            "nodes": [
+              {
+                "host": "10.0.20.21",
+                "port": 8085,
+                "weight": 100
+              }
+            ],
+            "update_time": 1765102000
+          },
+          {
+            "id": "upstream-grpc-demo",
+            "name": "grpc-backend",
+            "desc": "Staging TCP/gRPC upstream",
+            "type": "roundrobin",
+            "scheme": "grpc",
+            "nodes": [
+              {
+                "host": "10.0.20.31",
+                "port": 9848,
+                "weight": 1
+              }
+            ],
+            "update_time": 1765103000
+          }
+        ],
+        "protos": [
+          {
+            "id": "proto-demo-health",
+            "desc": "gRPC 健康检查示例定义",
+            "content": "syntax = \"proto3\";\npackage demo.health;\nservice HealthCheck {\n  rpc Ping (PingReq) returns (PingResp);\n}\nmessage PingReq { string app = 1; }\nmessage PingResp { string status = 1; }",
+            "update_time": "2026-12-01 10:00:00"
+          }
+        ],
+        "consumers": [
+          {
+            "username": "consumer_orders",
+            "desc": "Orders open platform consumer",
+            "group_id": "cg-open-tier1",
+            "update_time": 1765102000
+          },
+          {
+            "username": "consumer_probe",
+            "desc": "Integration probe consumer",
+            "update_time": 1765102100
+          }
+        ],
+        "credentials": [
+          {
+            "id": "consumer_orders/cred-orders-jwt-01",
+            "desc": "Primary JWT credential",
+            "plugins": {
+              "jwt-auth": {
+                "key": "orders-jwt-key",
+                "secret": "demo-jwt-secret-placeholder"
+              }
+            },
+            "update_time": 1765102200
+          },
+          {
+            "id": "consumer_orders/cred-orders-apikey-02",
+            "desc": "Secondary KeyAuth credential",
+            "plugins": {
+              "key-auth": {
+                "key": "demo-api-key-placeholder"
+              }
+            },
+            "update_time": 1765102300
+          }
+        ],
+        "consumer_groups": [
+          {
+            "id": "cg-open-tier1",
+            "desc": "Standard open API tier (1000 req/min)",
+            "plugins": {
+              "limit-count": {
+                "count": 1000,
+                "time_window": 60,
+                "key": "consumer_name",
+                "policy": "local",
+                "rejected_code": 429
+              }
+            },
+            "update_time": 1765102000
+          }
+        ],
+        "plugin_configs": [
+          {
+            "id": "pc-test-common",
+            "desc": "Shared real-ip + cors plugin config",
+            "plugins": {
+              "real-ip": {
+                "source": "http_x_forwarded_for",
+                "trusted_addresses": [
+                  "10.0.0.0/8"
+                ]
+              },
+              "cors": {
+                "allow_origins": "https://beta.example.com"
+              }
+            },
+            "update_time": 1765102000
+          }
+        ],
+        "global_rules": [
+          {
+            "id": "gr-test-reqid",
+            "desc": "Inject X-Request-Id globally",
+            "plugins": {
+              "request-id": {
+                "include_in_response": true
+              }
+            },
+            "update_time": 1765102000
+          }
+        ],
+        "plugin_metadata": [
+          {
+            "id": "http-logger",
+            "log_format": {
+              "host": "$host",
+              "status": "$status",
+              "uri": "$request_uri"
+            },
+            "update_time": 1765102000
+          }
+        ],
+        "ssls": [
+          {
+            "id": "ssl-beta-wildcard",
+            "snis": [
+              "*.beta.example.com"
+            ],
+            "status": 1,
+            "type": "server",
+            "issuer": "CN=DigiCert TLS RSA SHA256 (测试示例)",
+            "validity_start": "2026-01-15",
+            "validity_end": "2027-01-15",
+            "cert": "<CERT_PEM len=1842>",
+            "key": "demo-only-test-key",
+            "update_time": "2026-11-10 15:00:00",
+            "desc": "Demo wildcard certificate for staging"
+          }
+        ],
+        "secrets": [
+          {
+            "id": "vault/test-gateway-keys",
+            "uri": "https://vault.example.internal:8200",
+            "prefix": "secret/apisix",
+            "token": "demo-vault-token-placeholder",
+            "update_time": 1765102000
+          }
+        ]
+      },
+      "snapshots": [
+        {
+          "id": "snap-t-201",
+          "resource_type": "routes",
+          "resource_id": "test-orders-api",
+          "resource_name": "orders-open-api",
+          "version_no": 2,
+          "action": "update",
+          "operator": "operator",
+          "status": "success",
+          "summary": "Raise route limit-count override to 1000/60s",
+          "created_at": "2026-12-06 10:30:00",
+          "payload": {
+            "id": "test-orders-api",
+            "name": "orders-open-api",
+            "desc": "Staging open API inheriting upstream & real-ip from svc-orders-app, overriding limit-count to 1000/60s",
+            "uris": [
+              "/orders/v1/*"
+            ],
+            "service_id": "svc-orders-app",
+            "priority": 10,
+            "status": 1,
+            "plugins": {
+              "limit-count": {
+                "count": 1000,
+                "time_window": 60,
+                "key": "remote_addr",
+                "policy": "local",
+                "rejected_code": 429
+              }
+            },
+            "create_time": 1765001100,
+            "update_time": 1765125000
+          }
+        },
+        {
+          "id": "snap-t-200",
+          "resource_type": "routes",
+          "resource_id": "test-orders-api",
+          "resource_name": "orders-open-api",
+          "version_no": 1,
+          "action": "create",
+          "operator": "operator",
+          "status": "success",
+          "summary": "Create staging orders route",
+          "created_at": "2026-12-05 16:00:00",
+          "payload": {
+            "id": "test-orders-api",
+            "name": "orders-open-api",
+            "uris": [
+              "/orders/v1/*"
+            ],
+            "service_id": "svc-orders-app",
+            "priority": 10,
+            "status": 1
+          }
+        }
+      ],
+      "logs": [
+        {
+          "id": "tlog-1",
+          "time": "2026-12-06 10:30:00",
+          "operator": "operator",
+          "ip": "10.0.5.30",
+          "action": "UPDATE",
+          "resource_type": "routes",
+          "resource_id": "test-orders-api",
+          "version": "v2",
+          "result": "success",
+          "note": "Adjust rate limit"
+        },
+        {
+          "id": "tlog-2",
+          "time": "2026-12-05 16:00:00",
+          "operator": "operator",
+          "ip": "10.0.5.30",
+          "action": "CREATE",
+          "resource_type": "routes",
+          "resource_id": "test-orders-api",
+          "version": "v1",
+          "result": "success",
+          "note": "Create orders route"
+        }
+      ]
+    }
+  }
+}

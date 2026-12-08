@@ -1,0 +1,100 @@
+package service
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"apisix-console/internal/crypto"
+)
+
+func TestClientKeyMaskedInResourcesSnapshotsAndExport(t *testing.T) {
+	ctx, s, who := fixture(t)
+	const privateKey = "-----BEGIN PRIVATE KEY-----\nsynthetic-mtls-private"
+	upstream := map[string]any{"type": "roundrobin", "scheme": "https", "nodes": map[string]any{"127.0.0.1:8443": 1},
+		"tls": map[string]any{"client_key": privateKey, "client_cert": "synthetic-mtls-certificate"}}
+	for _, tc := range []struct {
+		kind  string
+		value map[string]any
+	}{
+		{"upstreams", upstream},
+		{"routes", map[string]any{"uri": "/synthetic-mtls", "upstream": upstream}},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			id := "synthetic-mtls"
+			created, err := s.UpsertResource(ctx, who, "test", tc.kind, id, tc.value, "test mTLS masking", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertMasked := func(value any) {
+				t.Helper()
+				body, err := json.Marshal(value)
+				if err != nil || bytes.Contains(body, []byte("synthetic-mtls-private")) ||
+					!bytes.Contains(body, []byte(`"client_key":"`+crypto.RedactedPlaceholder+`"`)) {
+					t.Fatalf("mTLS key not safely redacted: %v", err)
+				}
+			}
+			assertMasked(created.ResourceItem.Value)
+			assertMasked(created.Snapshot.PayloadMasked)
+			detail, err := s.GetResource(ctx, "test", tc.kind, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertMasked(detail.Value)
+			if _, err := s.UpsertResource(ctx, who, "test", tc.kind, id, detail.Value, "save masked status change", detail.Hash); err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := s.Repo.GetSnapshot(ctx, "test", created.Snapshot.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertMasked(snapshot.PayloadMasked)
+			export, err := s.ExportBundle(ctx, "test", []string{tc.kind}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertMasked(export.Resources[tc.kind])
+			export, err = s.ExportBundle(ctx, "test", []string{tc.kind}, false)
+			body, marshalErr := json.Marshal(export.Resources[tc.kind])
+			if err != nil || marshalErr != nil || !bytes.Contains(body, []byte("synthetic-mtls-private")) {
+				t.Fatal("unmasked export lost the original private key after a masked edit")
+			}
+		})
+	}
+}
+
+func TestNamedUpstreamBlocksReferencedSSLDeletion(t *testing.T) {
+	ctx, s, who := fixture(t)
+	_, gateway, err := s.Gateway(ctx, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const certID = "synthetic-client-cert"
+	const upstreamID = "synthetic-upstream"
+	if _, err := gateway.Put(ctx, "ssls", certID, map[string]any{"cert": "synthetic", "key": "synthetic"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gateway.Put(ctx, "upstreams", upstreamID, map[string]any{"type": "roundrobin", "nodes": map[string]any{"127.0.0.1:8443": 1},
+		"tls": map[string]any{"client_cert_id": certID}, "example_secret": "$secret://vault/synthetic/client-key"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.DeleteResource(ctx, who, "test", "ssls", certID, "reference guard")
+	var blocked *Error
+	if !errors.As(err, &blocked) || blocked.Code != "RESOURCE_REFERENCED" || len(blocked.References) != 1 {
+		t.Fatalf("expected certificate deletion to be blocked by one reference, got %v", err)
+	}
+	ref := blocked.References[0]
+	if ref.Type != "upstreams" || ref.ID != upstreamID || !strings.Contains(ref.Note, "client_cert_id") {
+		t.Fatalf("unexpected certificate reference details: %+v", ref)
+	}
+	refs, err := BuildRefs(ctx, gateway)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := refsFor(refs, "secrets", "vault/synthetic")
+	if len(secret) != 1 || secret[0].Type != "upstreams" || secret[0].ID != upstreamID {
+		t.Fatalf("unexpected named upstream secret references: %+v", secret)
+	}
+}

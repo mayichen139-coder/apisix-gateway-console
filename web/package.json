@@ -1,0 +1,32 @@
+{
+  "name": "apisix-gateway-console",
+  "version": "1.0.0",
+  "description": "Zero-intrusion, standalone Apache APISIX 3.x management console",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^5.6.1",
+    "@ant-design/v5-patch-for-react-19": "^1.0.3",
+    "@monaco-editor/react": "^4.7.0",
+    "@tanstack/react-query": "^5.90.0",
+    "antd": "^5.29.0",
+    "ipaddr.js": "^2.2.0",
+    "monaco-editor": "0.52.2",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.9.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.0"
+  }
+}
