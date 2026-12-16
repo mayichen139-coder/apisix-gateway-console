@@ -13,7 +13,7 @@ import { detailPath, editPath, paths } from '../navigation';
 import type { Json, JsonObject, ResourceItem } from '../types';
 import { resolveRouteInheritance } from '../utils/inheritance';
 import type { EffectivePlugin, ResolvedRoute } from '../utils/inheritance';
-import { array, copyText, errorText, label, listOrSingle, mask, num, object, str, strings } from '../utils/json';
+import { array, copyText, errorText, label, listOrSingle, num, object, str, strings } from '../utils/json';
 import { routeConflicts } from '../utils/routeMatch';
 import { SnapshotHistory, SnapshotHistoryLabel } from './SnapshotsPage';
 
@@ -208,7 +208,7 @@ function ForwardCard({ configId, effective }: { configId: string; effective: Res
 
 function MatrixValue({ value }: { value?: Json }) {
   if (value === undefined) return <span className="muted">—</span>;
-  const json = JSON.stringify(mask(value));
+  const json = JSON.stringify(value);
   return <Tooltip title={<code>{json.length > 400 ? json.slice(0, 400) + '…' : json}</code>}>
     <code className="matrix-value">{json}</code>
   </Tooltip>;

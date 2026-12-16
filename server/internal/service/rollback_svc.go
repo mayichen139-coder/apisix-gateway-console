@@ -68,7 +68,7 @@ func (s *Service) preview(ctx context.Context, g apisix.GatewayClient, snapshot 
 	if liveErr == nil {
 		preview.IsDeletedResource = current == nil
 		if current != nil {
-			preview.LiveMasked = masked(current.Value)
+			preview.LiveMasked = current.Value
 			preview.LiveHash = crypto.NormalizedHash(current.Value)
 		}
 	}
@@ -98,6 +98,7 @@ func (s *Service) preview(ctx context.Context, g apisix.GatewayClient, snapshot 
 		add("secret_integrity", "error", "4. 敏感字段无损还原", decryptErr.Error())
 		return preview, nil, current
 	}
+	preview.Snapshot.PayloadMasked = value
 	candidate := apisix.WriteValue(kind, id, value)
 	missing, err := checkDependencies(ctx, g, kind, id, candidate, nil)
 	if err != nil {

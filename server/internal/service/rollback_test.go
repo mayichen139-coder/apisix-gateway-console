@@ -51,8 +51,8 @@ func TestRollbackRestoresOriginalSecret(t *testing.T) {
 	if first.Snapshot.Action != "create" || first.Snapshot.VersionNo != 1 {
 		t.Fatalf("unexpected first snapshot: %#v", first.Snapshot)
 	}
-	if routeSecret(first.ResourceItem.Value) != crypto.RedactedPlaceholder || routeSecret(first.Snapshot.PayloadMasked) != crypto.RedactedPlaceholder {
-		t.Fatal("API result exposed plaintext")
+	if routeSecret(first.ResourceItem.Value) != "synthetic-original" || routeSecret(first.Snapshot.PayloadMasked) != "synthetic-original" {
+		t.Fatal("API result did not return raw config value")
 	}
 	stored, err := s.Repo.GetSnapshot(ctx, "test", first.Snapshot.ID)
 	if err != nil {

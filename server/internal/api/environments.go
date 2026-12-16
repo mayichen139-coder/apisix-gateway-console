@@ -241,6 +241,6 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	snapshots, err := a.svc.Repo.ListSnapshots(ctx, env.ID, store.SnapshotFilter{Limit: 5})
+	snapshots, err := a.svc.ListSnapshots(ctx, env.ID, store.SnapshotFilter{Limit: 5})
 	reply(w, fields{"env": env, "probe": probe, "counts": counts, "loaded_http_plugins": httpCount, "loaded_stream_plugins": streamCount, "recent_snapshots": snapshots}, err)
 }

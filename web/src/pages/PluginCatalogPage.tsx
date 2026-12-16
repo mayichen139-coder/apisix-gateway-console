@@ -7,9 +7,9 @@ import { EnvironmentBadge, JsonCode, PageHeader, Panel, RequestError, TableSkele
 import { ChoiceField, TextField } from '../components/EditorFields';
 import { JsonEditor } from '../components/JsonEditor';
 import { useConsole, useDirty } from '../context';
-import type { Items, JsonObject, Plugin, PluginTemplate } from '../types';
+import type { Items, Plugin, PluginTemplate } from '../types';
 import { mergePluginCatalog, pluginKey } from '../utils/inheritance';
-import { errorText, formatDate, isRedacted, mask, parseObject } from '../utils/json';
+import { errorText, formatDate, parseObject } from '../utils/json';
 import { canManageAuth, canManageEnvs } from '../utils/perm';
 
 type Filter = 'all' | 'loaded' | 'unloaded' | 'custom';
@@ -125,15 +125,11 @@ function TemplateEditor({ plugins, onClose }: { plugins: Plugin[]; onClose: () =
   const [error, setError] = useState('');
   const plugin = plugins.find((entry) => pluginKey(entry) === selected);
   useDirty(Boolean(name || selected || desc || text !== '{}'));
-  function protect(doc: JsonObject) {
-    return JSON.stringify(doc, (_key, value) => isRedacted(value) ? '•••• 已配置' : value);
-  }
   async function create() {
     if (!plugin || !name.trim()) return;
     setBusy(true); setError('');
     try {
       const config = parseObject(text);
-      if (JSON.stringify(mask(config)) !== protect(config)) throw new Error('模板中的敏感字段请使用 ***REDACTED*** 占位。');
       await api('/templates', { method: 'POST', body: { name: name.trim(), plugin_name: plugin.name,
         subsystem: plugin.subsystem, description: desc.trim(), config } });
       await queryClient.invalidateQueries({ queryKey: ['/templates'] });
@@ -148,7 +144,6 @@ function TemplateEditor({ plugins, onClose }: { plugins: Plugin[]; onClose: () =
         <ChoiceField label="插件及子系统" options={plugins.map((entry) => ({ value: pluginKey(entry), label: entry.name + ' · ' + entry.subsystem.toUpperCase() }))}
           value={selected} onChange={setSelected} /></div>
       <TextField label="说明" value={desc} onChange={(value) => setDesc(value ?? '')} />
-      <span className="muted">在配置中使用敏感值占位符 <code>***REDACTED***</code>。</span>
       <JsonEditor key={selected} value={text} onChange={setText} schema={plugin?.schema} height={310} />
       {error && <Alert showIcon type="error" message={error} />}
     </div>

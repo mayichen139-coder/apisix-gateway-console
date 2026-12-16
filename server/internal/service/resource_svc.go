@@ -332,7 +332,7 @@ func dto(kind string, v apisix.RawItem, externalDrift bool) ResourceItem {
 	if kind == "credentials" {
 		_, id, _ = strings.Cut(id, "/")
 	}
-	return ResourceItem{ID: id, Value: masked(v.Value), Hash: crypto.NormalizedHash(v.Value), ExternalDrift: externalDrift}
+	return ResourceItem{ID: id, Value: v.Value, Hash: crypto.NormalizedHash(v.Value), ExternalDrift: externalDrift}
 }
 
 func applyLastOp(item *ResourceItem, op *store.ResourceLastOp) {
@@ -548,9 +548,9 @@ func checkSchema(ctx context.Context, g apisix.GatewayClient, kind, id string, c
 }
 
 func (s *Service) validate(ctx context.Context, g apisix.GatewayClient, envID, kind, id string, candidate map[string]any, current *apisix.RawItem, refs map[resourceKey][]Reference, overlay map[resourceKey]bool) (Validation, error) {
-	result := Validation{Errors: []string{}, Warnings: []string{}, CandidateMasked: masked(candidate), ImpactedRefs: refsFor(refs, kind, id)}
+	result := Validation{Errors: []string{}, Warnings: []string{}, CandidateMasked: candidate, ImpactedRefs: refsFor(refs, kind, id)}
 	if current != nil {
-		result.CurrentMasked = masked(current.Value)
+		result.CurrentMasked = current.Value
 		result.CurrentHash = crypto.NormalizedHash(current.Value)
 	}
 	last, err := s.latest(ctx, envID, kind, id)
@@ -688,10 +688,25 @@ func (s *Service) fillSnapshot(v *store.ResourceSnapshot, value map[string]any) 
 	if err != nil {
 		return err
 	}
-	v.PayloadMasked = masked(value)
+	v.PayloadMasked = value
 	v.PayloadHash = crypto.NormalizedHash(value)
 	v.ResourceName = nameOf(apisix.RawItem{ID: v.ResourceID, Value: value})
 	return nil
+}
+
+func (s *Service) ListSnapshots(ctx context.Context, envID string, f store.SnapshotFilter) ([]store.ResourceSnapshot, error) {
+	items, err := s.Repo.ListSnapshots(ctx, envID, f)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		if len(items[i].PayloadEnc) > 0 {
+			if plain, err := s.decrypt(items[i]); err == nil {
+				items[i].PayloadMasked = plain
+			}
+		}
+	}
+	return items, nil
 }
 
 func newSnapshot(actor Actor, envID, kind, id, action, status, summary, source string) store.ResourceSnapshot {

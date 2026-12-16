@@ -111,7 +111,7 @@ func (r *Repo) SeedIfEmpty(ctx context.Context, cfg *config.Config, cipher *cryp
 				if operator == "admin" {
 					operator = adminLogin
 				}
-				v := ResourceSnapshot{ID: s.ID, EnvID: id, ResourceType: s.ResourceType, ResourceID: s.ResourceID, ResourceName: s.ResourceName, VersionNo: s.VersionNo, Action: s.Action, Operator: operator, Status: s.Status, Summary: s.Summary, PayloadEnc: enc, PayloadHash: crypto.NormalizedHash(payload), PayloadMasked: crypto.MaskSecrets(payload).(map[string]any), CreatedAt: seedTime(s.CreatedAt)}
+				v := ResourceSnapshot{ID: s.ID, EnvID: id, ResourceType: s.ResourceType, ResourceID: s.ResourceID, ResourceName: s.ResourceName, VersionNo: s.VersionNo, Action: s.Action, Operator: operator, Status: s.Status, Summary: s.Summary, PayloadEnc: enc, PayloadHash: crypto.NormalizedHash(payload), PayloadMasked: payload, CreatedAt: seedTime(s.CreatedAt)}
 				if err := tx.CreateSnapshot(ctx, &v); err != nil {
 					return err
 				}
@@ -137,7 +137,7 @@ func (r *Repo) SeedIfEmpty(ctx context.Context, cfg *config.Config, cipher *cryp
 					break
 				}
 			}
-			if err := tx.exec(ctx, "INSERT INTO plugin_templates VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING", t.ID, adminID, t.Name, t.Plugin, "http", t.Desc, fingerprint, encoded(crypto.MaskSecrets(t.Config)), now); err != nil {
+			if err := tx.exec(ctx, "INSERT INTO plugin_templates VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING", t.ID, adminID, t.Name, t.Plugin, "http", t.Desc, fingerprint, encoded(t.Config), now); err != nil {
 				return err
 			}
 		}

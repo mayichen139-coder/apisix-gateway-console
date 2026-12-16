@@ -10,7 +10,7 @@ import (
 	"apisix-console/internal/crypto"
 )
 
-func TestClientKeyMaskedInResourcesSnapshotsAndExport(t *testing.T) {
+func TestClientKeyPlaintextInResourcesSnapshotsAndOptionalMaskedExport(t *testing.T) {
 	ctx, s, who := fixture(t)
 	const privateKey = "-----BEGIN PRIVATE KEY-----\nsynthetic-mtls-private"
 	upstream := map[string]any{"type": "roundrobin", "scheme": "https", "nodes": map[string]any{"127.0.0.1:8443": 1},
@@ -24,42 +24,46 @@ func TestClientKeyMaskedInResourcesSnapshotsAndExport(t *testing.T) {
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			id := "synthetic-mtls"
-			created, err := s.UpsertResource(ctx, who, "test", tc.kind, id, tc.value, "test mTLS masking", "")
+			created, err := s.UpsertResource(ctx, who, "test", tc.kind, id, tc.value, "test mTLS plaintext display", "")
 			if err != nil {
 				t.Fatal(err)
 			}
-			assertMasked := func(value any) {
+			assertPlaintext := func(value any) {
 				t.Helper()
 				body, err := json.Marshal(value)
-				if err != nil || bytes.Contains(body, []byte("synthetic-mtls-private")) ||
-					!bytes.Contains(body, []byte(`"client_key":"`+crypto.RedactedPlaceholder+`"`)) {
-					t.Fatalf("mTLS key not safely redacted: %v", err)
+				if err != nil || !bytes.Contains(body, []byte("synthetic-mtls-private")) ||
+					bytes.Contains(body, []byte(crypto.RedactedPlaceholder)) {
+					t.Fatalf("mTLS key was unexpectedly masked: %v", err)
 				}
 			}
-			assertMasked(created.ResourceItem.Value)
-			assertMasked(created.Snapshot.PayloadMasked)
+			assertPlaintext(created.ResourceItem.Value)
+			assertPlaintext(created.Snapshot.PayloadMasked)
 			detail, err := s.GetResource(ctx, "test", tc.kind, id)
 			if err != nil {
 				t.Fatal(err)
 			}
-			assertMasked(detail.Value)
-			if _, err := s.UpsertResource(ctx, who, "test", tc.kind, id, detail.Value, "save masked status change", detail.Hash); err != nil {
+			assertPlaintext(detail.Value)
+			if _, err := s.UpsertResource(ctx, who, "test", tc.kind, id, detail.Value, "save edited config", detail.Hash); err != nil {
 				t.Fatal(err)
 			}
 			snapshot, err := s.Repo.GetSnapshot(ctx, "test", created.Snapshot.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			assertMasked(snapshot.PayloadMasked)
+			assertPlaintext(snapshot.PayloadMasked)
 			export, err := s.ExportBundle(ctx, "test", []string{tc.kind}, true)
 			if err != nil {
 				t.Fatal(err)
 			}
-			assertMasked(export.Resources[tc.kind])
-			export, err = s.ExportBundle(ctx, "test", []string{tc.kind}, false)
 			body, marshalErr := json.Marshal(export.Resources[tc.kind])
+			if marshalErr != nil || bytes.Contains(body, []byte("synthetic-mtls-private")) ||
+				!bytes.Contains(body, []byte(`"client_key":"`+crypto.RedactedPlaceholder+`"`)) {
+				t.Fatalf("explicit masked export did not redact key: %v", marshalErr)
+			}
+			export, err = s.ExportBundle(ctx, "test", []string{tc.kind}, false)
+			body, marshalErr = json.Marshal(export.Resources[tc.kind])
 			if err != nil || marshalErr != nil || !bytes.Contains(body, []byte("synthetic-mtls-private")) {
-				t.Fatal("unmasked export lost the original private key after a masked edit")
+				t.Fatal("unmasked export lost the original private key")
 			}
 		})
 	}

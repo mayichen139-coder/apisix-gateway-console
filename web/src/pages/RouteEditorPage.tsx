@@ -16,7 +16,7 @@ import { detailPath, paths } from '../navigation';
 import type { JsonObject, ResourceItem } from '../types';
 import { resolveRouteInheritance } from '../utils/inheritance';
 import type { EffectivePlugin } from '../utils/inheritance';
-import { change, errorText, hasRedaction, label, listOrSingle, num, object, parseObject, pretty, str, strings, stripRedactions } from '../utils/json';
+import { change, errorText, label, listOrSingle, num, object, parseObject, pretty, str, strings } from '../utils/json';
 import { localRouteIssues, routeConflicts } from '../utils/routeMatch';
 
 export function RouteEditorPage() {
@@ -33,8 +33,7 @@ export function RouteEditorPage() {
 function initialRoute(source?: ResourceItem, clone = false): JsonObject {
   if (!source) return { name: '', uri: '/', status: 1, priority: 0 };
   if (!clone) return source.value;
-  const copied = object(stripRedactions(source.value));
-  return { ...change(change(change(copied, 'id', undefined), 'create_time', undefined), 'update_time', undefined), name: label(source) + '-copy', status: 0 };
+  return { ...change(change(change(source.value, 'id', undefined), 'create_time', undefined), 'update_time', undefined), name: label(source) + '-copy', status: 0 };
 }
 function Editor({ source: live, clone }: { source?: ResourceItem; clone: boolean }) {
   const [source] = useState(live);
@@ -118,8 +117,7 @@ function Editor({ source: live, clone }: { source?: ResourceItem; clone: boolean
     <div className="editor-layout">
       <div className="stack">
         {!clone && <Drift visible={source?.external_drift} />}
-        {clone && source && <Alert showIcon type="info" message={'来源 · ' + label(source)} description={hasRedaction(source.value) ?
-          '克隆草稿默认停用。源资源的脱敏凭证占位已移除，请为新路由填写所需凭证。' : '克隆草稿默认停用，请核对匹配条件和优先级。'} />}
+        {clone && source && <Alert showIcon type="info" message={'来源 · ' + label(source)} description="克隆草稿默认停用，请核对匹配条件和优先级。" />}
         <DraftErrors draft={draft} />
         {draft.mode === 'JSON 模式' ? <Panel title="路由配置 JSON"><div className="stack">
           {creating && routeId}

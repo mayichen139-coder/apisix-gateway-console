@@ -152,8 +152,8 @@ func TestDemoContractAndResourceMutations(t *testing.T) {
 
 	for _, suffix := range []string{"vault/test-gateway-keys", "vault%2Ftest-gateway-keys", "item?id=vault%2Ftest-gateway-keys"} {
 		res := call(t, app, "GET", "/api/v1/envs/test/resources/secrets/"+suffix, "", token, 200)
-		if !strings.Contains(res.Body.String(), crypto.RedactedPlaceholder) || strings.Contains(res.Body.String(), "demo-only-test-token") {
-			t.Fatal("secret was not masked")
+		if !strings.Contains(res.Body.String(), "demo-vault-token-placeholder") {
+			t.Fatalf("expected raw secret value, got: %s", res.Body.String())
 		}
 	}
 	secretPath := "/api/v1/envs/test/resources/secrets/item?id=vault%2Fapi-test"
@@ -180,8 +180,8 @@ func TestDemoContractAndResourceMutations(t *testing.T) {
 
 	credential := "/api/v1/envs/test/consumers/consumer_orders/credentials/api-test-key"
 	res := call(t, app, "PUT", credential, `{"value":{"plugins":{"key-auth":{"key":"synthetic-api-key"}}}}`, token, 200)
-	if strings.Contains(res.Body.String(), "synthetic-api-key") {
-		t.Fatal("credential key leaked")
+	if !strings.Contains(res.Body.String(), "synthetic-api-key") {
+		t.Fatalf("expected raw credential value, got: %s", res.Body.String())
 	}
 	call(t, app, "DELETE", credential, "", token, 200)
 
@@ -212,8 +212,8 @@ func TestAdministrationAndSPAFallback(t *testing.T) {
 	call(t, app, "DELETE", "/api/v1/envs/temporary", "", token, 200)
 	template := call(t, app, "POST", "/api/v1/templates", `{"name":"Temporary","plugin_name":"key-auth","config":{"key":"synthetic-template-key"}}`, token, 200)
 	var tmp struct{ Item store.PluginTemplate }
-	if err := json.Unmarshal(template.Body.Bytes(), &tmp); err != nil || tmp.Item.Config["key"] != crypto.RedactedPlaceholder {
-		t.Fatal("template key was not masked")
+	if err := json.Unmarshal(template.Body.Bytes(), &tmp); err != nil || tmp.Item.Config["key"] != "synthetic-template-key" {
+		t.Fatalf("expected raw template key, got: %v %s", err, template.Body.String())
 	}
 	call(t, app, "DELETE", "/api/v1/templates/"+tmp.Item.ID, "", token, 200)
 	spa := call(t, app, "GET", "/env/test/routes", "", "", 200)
@@ -308,16 +308,21 @@ func TestCredentialChangesInvalidateExistingSessions(t *testing.T) {
 	call(t, app, "GET", me, "", admin, 200)
 }
 
-func TestExportForcesMaskingForOperator(t *testing.T) {
+func TestExportMaskOption(t *testing.T) {
 	app := testAPI(t)
 	admin, _ := signIn(t, app, "admin", "Admin@123456")
 	operator, _ := signIn(t, app, "operator", "Operator@123456")
 	call(t, app, "PUT", "/api/v1/envs/test/resources/upstreams/test-mtls", `{"value":{"type":"roundrobin","nodes":{"127.0.0.1:8443":1},"tls":{"client_key":"synthetic-export-mtls-key","client_cert":"synthetic-cert"}},"summary":"synthetic"}`, admin, 200)
 	for _, tc := range []struct {
 		token string
+		body  string
 		mask  bool
-	}{{operator, true}, {admin, false}} {
-		res := call(t, app, "POST", "/api/v1/envs/test/export", `{"types":["upstreams"],"mask_secrets":false}`, tc.token, 200)
+	}{
+		{operator, `{"types":["upstreams"]}`, false},
+		{operator, `{"types":["upstreams"],"mask_secrets":true}`, true},
+		{admin, `{"types":["upstreams"],"mask_secrets":false}`, false},
+	} {
+		res := call(t, app, "POST", "/api/v1/envs/test/export", tc.body, tc.token, 200)
 		var bundle service.Bundle
 		if err := json.Unmarshal(res.Body.Bytes(), &bundle); err != nil || bundle.MaskSecrets != tc.mask {
 			t.Fatalf("unexpected export mask policy, want mask=%t: %v", tc.mask, err)

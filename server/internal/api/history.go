@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"apisix-console/internal/auth"
-	"apisix-console/internal/crypto"
 	"apisix-console/internal/service"
 	"apisix-console/internal/store"
 	"github.com/go-chi/chi/v5"
@@ -19,7 +18,7 @@ func (a *API) snapshots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	items, err := a.svc.Repo.ListSnapshots(r.Context(), envID(r), store.SnapshotFilter{Type: q.Get("resource_type"), ResourceID: q.Get("resource_id"), Status: q.Get("status"), Query: q.Get("q")})
+	items, err := a.svc.ListSnapshots(r.Context(), envID(r), store.SnapshotFilter{Type: q.Get("resource_type"), ResourceID: q.Get("resource_id"), Status: q.Get("status"), Query: q.Get("q")})
 	reply(w, fields{"items": items}, err)
 }
 func (a *API) previewRollback(w http.ResponseWriter, r *http.Request) {
@@ -57,14 +56,7 @@ func (a *API) export(w http.ResponseWriter, r *http.Request) {
 	if !body(w, r, &in, false) {
 		return
 	}
-	mask := in.MaskSecrets == nil || *in.MaskSecrets
-	user := auth.User(r)
-	if !user.CanManageAuth() || !user.CanManageEnvs() {
-		mask = true
-	}
-	if !mask && !auth.RequireEnvWrite(w, r, envID(r)) {
-		return
-	}
+	mask := in.MaskSecrets != nil && *in.MaskSecrets
 	out, err := a.svc.ExportBundle(r.Context(), envID(r), in.Types, mask)
 	if err == nil {
 		who := actor(w, r)
@@ -138,7 +130,7 @@ func (a *API) createTemplate(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "INVALID_REQUEST", "Template name, plugin, subsystem and config are required")
 		return
 	}
-	t := store.PluginTemplate{ID: uuid.NewString(), OwnerID: auth.User(r).ID, Name: in.Name, PluginName: in.PluginName, Subsystem: in.Subsystem, Description: in.Description, SchemaFingerprint: in.SchemaFingerprint, Config: crypto.MaskSecrets(in.Config).(map[string]any), CreatedAt: time.Now().UTC()}
+	t := store.PluginTemplate{ID: uuid.NewString(), OwnerID: auth.User(r).ID, Name: in.Name, PluginName: in.PluginName, Subsystem: in.Subsystem, Description: in.Description, SchemaFingerprint: in.SchemaFingerprint, Config: in.Config, CreatedAt: time.Now().UTC()}
 	ctx := r.Context()
 	err := a.svc.Repo.Transaction(ctx, func(tx *store.Repo) error {
 		if err := tx.CreateTemplate(ctx, t); err != nil {

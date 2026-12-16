@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { envPath, useApi, usePlugins } from '../api';
 import { useConsole } from '../context';
 import type { Items, JsonObject, PluginTemplate } from '../types';
-import { change, isRedacted, object, stripRedactions } from '../utils/json';
+import { change, object } from '../utils/json';
 import { mergePluginCatalog } from '../utils/inheritance';
 import type { EffectivePlugin } from '../utils/inheritance';
 import { JsonCode, PluginPill, SourceBadge } from './Common';
@@ -43,7 +43,7 @@ export function PluginOrchestration({ value, onChange, subsystem = 'http', effec
   }
   function configureNew(name: string) {
     const baseline = inherited.find((plugin) => plugin.name === name);
-    setEdit({ name, config: baseline ? object(stripRedactions(baseline.effectiveCfg)) : {} });
+    setEdit({ name, config: baseline ? object(baseline.effectiveCfg) : {} });
   }
   return <div className="stack">
     {shortcuts.length > 0 && <Space wrap role="group" aria-label="常用插件">
@@ -64,12 +64,7 @@ export function PluginOrchestration({ value, onChange, subsystem = 'http', effec
         className="grow" options={templateOptions.map((template) => ({ value: template.id, label: template.name }))} loading={templates.isLoading} />
       <Button disabled={!selectedTemplate} onClick={() => {
         if (!selectedTemplate) return;
-        const name = selectedTemplate.plugin_name;
-        const prepared = object(stripRedactions(selectedTemplate.config));
-        for (const [key, val] of Object.entries(selectedTemplate.config)) {
-          if (isRedacted(val) && Object.hasOwn(object(current[name]), key)) prepared[key] = object(current[name])[key];
-        }
-        setEdit({ name, config: prepared });
+        setEdit({ name: selectedTemplate.plugin_name, config: object(selectedTemplate.config) });
       }}>套用模板</Button>
     </div>
     {collection.error && <Alert showIcon type="warning" message="当前环境插件列表读取失败" action={<Button size="small" onClick={() => void collection.refetch()}>重试</Button>} />}
@@ -88,14 +83,14 @@ export function PluginOrchestration({ value, onChange, subsystem = 'http', effec
             </>}
             <Button size="small" danger type="text" icon={<DeleteOutlined aria-hidden="true"  />} aria-label={'移除 ' + name} onClick={() => remove(name)}>移除</Button>
           </Space></div>
-        <details><summary>预览脱敏配置</summary><JsonCode value={config} /></details>
+        <details><summary>预览配置</summary><JsonCode value={config} /></details>
       </div>;
     })}
     {inherited.map((plugin) => <div className="plugin-edit-row plugin-inherited" key={plugin.name}>
       <div className="toolbar spread"><Space wrap><PluginPill plugin={plugin} /><SourceBadge source={plugin.sourceType}>{plugin.sourceLabel}</SourceBadge></Space>
         <Button size="small" onClick={() => configureNew(plugin.name)}>覆写此插件</Button>
       </div>
-      <details><summary>预览脱敏配置</summary><JsonCode value={plugin.effectiveCfg} /></details>
+      <details><summary>预览配置</summary><JsonCode value={plugin.effectiveCfg} /></details>
     </div>)}
     {!Object.keys(current).length && !inherited.length && <span className="muted">暂无插件配置。</span>}
     {edit && <PluginVisualModal name={edit.name} config={edit.config} schema={installed.find((plugin) => plugin.name === edit.name)?.schema}

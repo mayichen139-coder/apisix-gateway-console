@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"apisix-console/internal/crypto"
 )
 
 type scanner interface{ Scan(...any) error }
@@ -124,9 +122,6 @@ func scanSnapshot(s scanner) (v ResourceSnapshot, err error) {
 	err = s.Scan(&v.ID, &v.EnvID, &v.ResourceType, &v.ResourceID, &v.ResourceName, &v.VersionNo, &v.Action, &v.Operator, &v.Status, &v.Summary, &v.SourceSnapshotID, &v.PayloadEnc, &v.PayloadHash, &masked, &v.CreatedAt)
 	if err == nil {
 		err = json.Unmarshal([]byte(masked), &v.PayloadMasked)
-		if err == nil && v.PayloadMasked != nil {
-			v.PayloadMasked = crypto.MaskSecrets(v.PayloadMasked).(map[string]any)
-		}
 	}
 	return
 }
@@ -271,9 +266,6 @@ func scanTemplate(s scanner) (v PluginTemplate, err error) {
 	err = s.Scan(&v.ID, &v.OwnerID, &v.Name, &v.PluginName, &v.Subsystem, &v.Description, &v.SchemaFingerprint, &config, &v.CreatedAt)
 	if err == nil {
 		err = json.Unmarshal([]byte(config), &v.Config)
-		if err == nil && v.Config != nil {
-			v.Config = crypto.MaskSecrets(v.Config).(map[string]any)
-		}
 	}
 	return
 }

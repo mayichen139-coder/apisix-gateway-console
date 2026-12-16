@@ -7,7 +7,7 @@ import { historyPath } from '../navigation';
 import type { Items, Json, JsonObject, NativeType, ResourceItem, Snapshot, Validation } from '../types';
 import { resourceNames } from '../types';
 import { computeLineDiff } from '../utils/inheritance';
-import { mask, messageText, object, str } from '../utils/json';
+import { messageText, object, str } from '../utils/json';
 import { Busy, Drift, EnvConfirmation, EnvironmentBadge, References, RequestError } from './Common';
 import { DiffViewer } from './DiffViewer';
 
@@ -88,7 +88,7 @@ function Confirm({ change, onClose, onDone }: {
   const hasEffectiveChange = useMemo(() => {
     if (!preview) return true;
     if (deleting || change.create) return true;
-    return computeLineDiff(mask(diffBefore, true), mask(diffAfter, true)).some((line) => line.type !== 'ctx');
+    return computeLineDiff(diffBefore, diffAfter).some((line) => line.type !== 'ctx');
   }, [preview, deleting, change.create, diffBefore, diffAfter]);
   const noEffectiveChange = Boolean(preview && !deleting && !change.create && !hasEffectiveChange);
   const stale = Boolean(preview && (change.create && preview.current_masked !== null ||

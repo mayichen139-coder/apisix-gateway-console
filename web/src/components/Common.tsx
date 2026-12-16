@@ -10,7 +10,7 @@ import { useConsole } from '../context';
 import { detailPath, paths } from '../navigation';
 import type { Environment, Json, Reference, ResourceItem, ResourceType } from '../types';
 import { resourceNames } from '../types';
-import { errorText, formatDate, mask, pretty } from '../utils/json';
+import { errorText, formatDate, pretty } from '../utils/json';
 import type { EffectivePlugin, ResolvedRoute } from '../utils/inheritance';
 
 export function GatewayLogo({ size = 31 }: { size?: number }) {
@@ -149,9 +149,9 @@ export function Drift({ visible }: { visible?: boolean }) {
 export function EmptyState({ description = '暂无数据' }: { description?: string }) {
   return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={description} />;
 }
-export function JsonCode({ value, copy = false, redact = true }: { value?: Json; copy?: boolean; redact?: boolean }) {
+export function JsonCode({ value, copy = false }: { value?: Json; copy?: boolean; redact?: boolean }) {
   const { message } = App.useApp();
-  const content = pretty(redact ? mask(value) : value);
+  const content = pretty(value);
   return <div className="code-wrap">{copy && <Button size="small" className="copy-code" icon={<CopyOutlined aria-hidden="true"  />} onClick={async () => {
     try { await navigator.clipboard.writeText(content); void message.success('已复制'); }
     catch (error) { void message.error(errorText(error)); }

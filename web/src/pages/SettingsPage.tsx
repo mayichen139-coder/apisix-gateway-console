@@ -186,9 +186,9 @@ function Transfer() {
     if (!canExport) return;
     setBusy('export'); setExportError('');
     try {
-      const bundle = await api<JsonObject>(envPath(envId) + '/export', { method: 'POST', body: { types, mask_secrets: true } });
+      const bundle = await api<JsonObject>(envPath(envId) + '/export', { method: 'POST', body: { types, mask_secrets: false } });
       download(`apisix-${envId}-export.json`, bundle);
-      void message.success('已导出脱敏配置');
+      void message.success('已导出配置');
     } catch (cause) { setExportError(errorText(cause)); }
     finally { setBusy(''); }
   }
@@ -222,7 +222,7 @@ function Transfer() {
     setText(value); setReview(undefined); setExecution(undefined); setChecked(false);
   }
   return <div className="stack">
-    {canExport && <Panel title="导出脱敏配置" extra={<EnvironmentBadge env={env} />}><div className="stack">
+    {canExport && <Panel title="导出配置" extra={<EnvironmentBadge env={env} />}><div className="stack">
       <Checkbox.Group options={nativeTypes.map((type) => ({ value: type, label: resourceNames[type] }))} value={types} onChange={setTypes} />
       {exportError && <Alert showIcon type="error" message={exportError} />}
       <Button icon={<DownloadOutlined aria-hidden="true"  />} loading={busy === 'export'} disabled={!types.length || Boolean(busy && busy !== 'export')} onClick={() => void exportBundle()}>下载 JSON</Button>
