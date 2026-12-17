@@ -1,6 +1,9 @@
 # Build outputs & runtime data (NEVER commit local SQLite DB or encryption keys!)
 bin/
 data/
+!web/src/data/
+web/src/data/*
+!web/src/data/plugins-3.15.json
 *.db
 *.db-wal
 *.db-shm
