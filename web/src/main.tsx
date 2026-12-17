@@ -14,8 +14,7 @@ import { GenericResourcePage } from './pages/GenericResourcePage';
 import { HttpRoutesPage } from './pages/HttpRoutesPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PluginCatalogPage } from './pages/PluginCatalogPage';
-import { RouteDetailPage } from './pages/RouteDetailPage';
-import { RouteEditorPage } from './pages/RouteEditorPage';
+import { RouteDetailPage, LegacyRouteEditor } from './pages/RouteDetailPage';
 import { ServiceDetailPage } from './pages/ServiceDetailPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -44,8 +43,8 @@ const router = createBrowserRouter([{ path: '/', element: <App />,
   { path: 'login', element: null },
   { path: 'routes', element: <HttpRoutesPage /> },
   { path: 'routes/detail/:id', element: <RouteDetailPage /> },
-  { path: 'routes/edit/:id', element: <RouteEditorPage /> },
-  { path: 'routes/new', element: <RouteEditorPage /> },
+  { path: 'routes/edit/:id', element: <LegacyRouteEditor /> },
+  { path: 'routes/new', element: <RouteDetailPage /> },
   { path: 'services', element: <ServicesPage /> },
   { path: 'services/detail/:id', element: <ServiceDetailPage /> },
   { path: 'upstreams', element: <UpstreamsPage /> },

@@ -7,35 +7,43 @@ import { useDirty } from '../context';
 export function useResourceDraft(initial: JsonObject, initialId: string, trackChanges = true) {
   const [id, setId] = useState(initialId);
   const [doc, setDoc] = useState(initial);
-  const [text, setText] = useState(() => pretty(initial));
+  const [source, setSource] = useState(() => ({ doc: initial, text: pretty(initial) }));
+  const text = source.doc === doc ? source.text : pretty(doc);
   const [mode, setMode] = useState<'表单模式' | 'JSON 模式'>('表单模式');
   const [parseError, setParseError] = useState('');
   const [invalidFields, setInvalidFields] = useState<string[]>([]);
   const dirty = pretty(doc) !== pretty(initial) || id !== initialId || Boolean(parseError || invalidFields.length);
   const clearDirty = useDirty(trackChanges && dirty);
+  function reset(value = initial, target = initialId) {
+    setId(target);
+    setDoc(value);
+    setSource({ doc: value, text: pretty(value) });
+    setParseError('');
+    setInvalidFields([]);
+    clearDirty();
+  }
   function updateText(next: string) {
-    setText(next);
-    try { setDoc(parseObject(next)); setParseError(''); }
-    catch (error) { setParseError(errorText(error)); }
+    try {
+      const parsed = parseObject(next);
+      setDoc(parsed);
+      setSource({ doc: parsed, text: next });
+      setParseError('');
+    } catch (error) {
+      setSource({ doc, text: next });
+      setParseError(errorText(error));
+    }
   }
   function set(key: string, value: Json | undefined) {
-    setDoc((current) => {
-      const updated = change(current, key, value);
-      return updated;
-    });
+    if (!parseError) setDoc(current => change(current, key, value));
   }
   function switchMode(next: '表单模式' | 'JSON 模式') {
     if (parseError || invalidFields.length) return;
-    if (next === 'JSON 模式') {
-      try { if (pretty(parseObject(text)) !== pretty(doc)) setText(pretty(doc)); }
-      catch { setText(pretty(doc)); }
-    }
     setMode(next);
   }
   function markInvalid(key: string, value: boolean) {
     setInvalidFields((fields) => value ? [...new Set([...fields, key])] : fields.filter((field) => field !== key));
   }
-  return { id, setId, doc, set, text, updateText, mode, switchMode, parseError, invalidFields, markInvalid, dirty, clearDirty };
+  return { reset, id, setId, doc, set, text, updateText, mode, switchMode, parseError, invalidFields, markInvalid, dirty, clearDirty };
 }
 export type ResourceDraft = ReturnType<typeof useResourceDraft>;
 export function DraftMode({ draft }: { draft: ResourceDraft }) {

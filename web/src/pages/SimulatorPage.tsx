@@ -1,5 +1,5 @@
 import { ExperimentOutlined } from '@ant-design/icons';
-import { Alert, Button, Input, Select, Space, Table, Tag } from 'antd';
+import { Alert, Button, Drawer, Input, Select, Space, Table, Tag } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useResources } from '../api';
@@ -8,6 +8,7 @@ import { Field, methods } from '../components/EditorFields';
 import { useConsole, useRouteContext } from '../context';
 import { resolveRouteInheritance } from '../utils/inheritance';
 import { errorText, label, listOrSingle, strings } from '../utils/json';
+import type { ResourceItem } from '../types';
 import { simulate } from '../utils/routeMatch';
 import type { MatchRequest } from '../utils/routeMatch';
 
@@ -19,7 +20,14 @@ export function SimulatorPage() {
   return <Simulator key={JSON.stringify([envId, fromId])} envId={envId} fromId={fromId} />;
 }
 
-function Simulator({ envId, fromId }: { envId: string; fromId: string | null }) {
+export function SimulationDrawer({ item, onClose }: { item: ResourceItem; onClose: () => void }) {
+  const { envId } = useConsole();
+  return <Drawer open width={640} title="本地静态模拟" onClose={onClose}>
+    <Simulator envId={envId} fromId={item.id} draft={item} />
+  </Drawer>;
+}
+
+function Simulator({ envId, fromId, draft }: { envId: string; fromId: string | null; draft?: ResourceItem }) {
   const routes = useResources(envId, 'routes');
   const context = useRouteContext();
   const { services, upstreams, configs, plugins, loading } = context;
@@ -28,7 +36,10 @@ function Simulator({ envId, fromId }: { envId: string; fromId: string | null }) 
   const [result, setResult] = useState<Awaited<ReturnType<typeof simulate>>>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const items = useMemo(() => routes.data?.items ?? [], [routes.data]);
+  const items = useMemo(() => {
+    const indexed = routes.data?.items ?? [];
+    return draft ? [draft, ...indexed.filter(item => item.id !== draft.id)] : indexed;
+  }, [routes.data, draft]);
   const update = (key: keyof MatchRequest, value: string) => setRequest((current) => ({ ...current, [key]: value }));
   const preset = useCallback((id: string) => {
     const item = items.find((route) => route.id === id);
@@ -56,15 +67,16 @@ function Simulator({ envId, fromId }: { envId: string; fromId: string | null }) 
     <Input id={id} value={request[key]} onChange={(event) => update(key, event.target.value)} placeholder={placeholder} />}</Field>;
   const winner = result?.winner;
   return <>
-    <PageHeader title="本地匹配模拟" description="根据当前环境的路由与继承配置，在浏览器内计算匹配及 URI 改写。"
-      trail={[{ label: '路由管理' }, { label: '本地匹配模拟' }]} />
+    {!draft && <PageHeader title="本地匹配模拟"
+      trail={[{ label: '路由管理' }, { label: '本地匹配模拟' }]} />}
     <div className="stack">
-      <Alert showIcon type="info" message="本地离线模拟，不向网关发送真实请求" />
+      {!draft && <Alert showIcon type="info" message="本地静态模拟" />}
+      {(draft?.value.filter_func || draft?.value.script || result?.uncertain) && <Alert showIcon type="warning" message="Lua 或未知条件需网关验证" />}
       {(routes.error || context.errors.length > 0) && <RequestError error={routes.error ?? context.errors[0]} retry={() => { void routes.refetch(); void context.retry(); }} />}
-      <div className="columns two">
+      <div className={draft ? 'stack' : 'columns two'}>
         <Panel title="构造请求"><div className="stack">
-          <Field label="从路由填入请求样例">{(id) => <Select id={id} showSearch optionFilterProp="label" value={filled} disabled={pending}
-            placeholder="选择当前环境的 HTTP 路由" options={items.map((item) => ({ value: item.id, label: label(item) + ' · ' + item.id }))} onChange={preset} />}</Field>
+          {!draft && <Field label="从路由填入请求样例">{(id) => <Select id={id} showSearch optionFilterProp="label" value={filled} disabled={pending}
+            placeholder="选择当前环境的 HTTP 路由" options={items.map((item) => ({ value: item.id, label: label(item) + ' · ' + item.id }))} onChange={preset} />}</Field>}
           <div className="columns two">
             {input('host', 'Host', false, 'api.example.com')}{input('uri', '请求 URI')}
             <Field label="HTTP 方法">{(id) => <Select id={id} value={request.method} options={methods.map((value) => ({ value }))}
@@ -80,7 +92,8 @@ function Simulator({ envId, fromId }: { envId: string; fromId: string | null }) 
         <Panel title="匹配结果"><div className="stack">
           {pending && <Busy />}
           {!pending && result && (winner ? <>
-            <Alert type="success" showIcon message={<ResourceLink type="routes" id={winner.route.id}>{label(winner.route)}</ResourceLink>}
+            <Alert type={result.uncertain ? 'warning' : 'success'} showIcon message={winner.route === draft ? label(winner.route) :
+              <ResourceLink type="routes" id={winner.route.id}>{label(winner.route)}</ResourceLink>}
               description={<Space wrap><Tag>P {winner.priority}</Tag><code>{winner.uri}</code><SourceBadge source={winner.effective.hosts.sourceType}>{winner.effective.hosts.sourceLabel}</SourceBadge></Space>} />
             <div><b>生效上游</b> <UpstreamLink upstream={winner.effective.upstream} /></div>
             <div><b>改写后 URI</b> <code>{result.rewritten}</code></div>
@@ -95,7 +108,7 @@ function Simulator({ envId, fromId }: { envId: string; fromId: string | null }) 
       </div>
       {result && result.rejected.length > 0 && <Panel title={`未命中的路由（${result.rejected.length}）`}>
         <Table rowKey={(entry) => entry.route.id} dataSource={result.rejected} size="small" columns={[
-          { title: '路由', render: (_, entry) => <ResourceLink type="routes" id={entry.route.id}>{label(entry.route)}</ResourceLink> },
+          { title: '路由', render: (_, entry) => entry.route === draft ? label(entry.route) : <ResourceLink type="routes" id={entry.route.id}>{label(entry.route)}</ResourceLink> },
           { title: '原因', dataIndex: 'reason' },
         ]} />
       </Panel>}

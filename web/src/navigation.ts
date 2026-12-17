@@ -9,10 +9,21 @@ export const paths: Record<ResourceType, string> = {
   ssls: '/ssls', secrets: '/secrets',
 };
 export const hasDetail = (type: ResourceType) => ['routes', 'services', 'upstreams'].includes(type);
-export const detailPath = (type: ResourceType, id: string) => hasDetail(type) ?
-  paths[type] + '/detail/' + segment(id) : withQuery(paths[type] ?? '/snapshots', { item: id });
-export const editPath = (type: ResourceType, id?: string, clone?: string) => id ?
-  paths[type] + '/edit/' + segment(id) : withQuery(paths[type] + '/new', { clone });
+type DeepLink = { tab?: string; section?: string; plugin?: string; edit?: string };
+export const detailPath = (type: ResourceType, id: string, env: string, options: DeepLink = {}) =>
+  hasDetail(type) ? withQuery(paths[type] + '/detail/' + segment(id), { env, ...options }) :
+    withQuery(paths[type] ?? '/snapshots', { env, item: id, ...options });
+export const editPath = (type: ResourceType, env: string, id?: string, clone?: string) => {
+  if (!id) return withQuery(paths[type] + '/new', { env, clone });
+  return type === 'upstreams' ? withQuery(paths[type] + '/edit/' + segment(id), { env }) :
+    detailPath(type, id, env, { edit: 'all' });
+};
+
+export function resourceKey(location: { pathname: string; search: string }, fallbackEnv: string) {
+  const params = new URLSearchParams(location.search);
+  const target = location.pathname.endsWith('/new') ? params.get('clone') : params.get('item');
+  return JSON.stringify([params.get('env') ?? fallbackEnv, location.pathname, target]);
+}
 export const historyPath = (type?: ResourceType, id?: string, envId?: string, version?: string) =>
   withQuery('/snapshots', { resource_type: type, resource_id: id, env: envId, version });
 

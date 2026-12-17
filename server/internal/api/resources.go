@@ -126,11 +126,11 @@ func (a *API) deleteResource(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (a *API) delete(w http.ResponseWriter, r *http.Request, kind, id string) {
-	in := resourceInput{Summary: r.URL.Query().Get("summary")}
+	in := resourceInput{Summary: r.URL.Query().Get("summary"), ExpectedHash: r.URL.Query().Get("expected_hash")}
 	if !body(w, r, &in, true) {
 		return
 	}
-	snap, err := a.svc.DeleteResource(r.Context(), actor(w, r), envID(r), kind, id, in.Summary)
+	snap, err := a.svc.DeleteResource(r.Context(), actor(w, r), envID(r), kind, id, in.Summary, in.ExpectedHash)
 	reply(w, fields{"deleted": true, "snapshot": snap}, err)
 }
 

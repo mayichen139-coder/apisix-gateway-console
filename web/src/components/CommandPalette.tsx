@@ -32,7 +32,7 @@ export function CommandPalette({ onClose, pages }: { onClose: () => void; pages:
     for (const [type, collection] of [['routes', routes.data?.items ?? []], ['services', serviceItems], ['upstreams', upstreamItems]] as const) {
       for (const item of collection) {
         const route = type === 'routes' ? resolveRouteInheritance(item.value, serviceItems, upstreamItems, configItems) : undefined;
-        index.push({ key: type + ':' + item.id, type: type.slice(0, -1), title: label(item), to: detailPath(type, item.id),
+        index.push({ key: type + ':' + item.id, type: type.slice(0, -1), title: label(item), to: detailPath(type, item.id, envId),
           detail: [item.id, str(item.value.desc), ...listOrSingle(item.value, 'uris', 'uri')].filter(Boolean).join(' · '),
           hosts: route?.hosts.value ?? listOrSingle(item.value, 'hosts', 'host'),
           plugins: route?.plugins.map((plugin) => plugin.name) ?? Object.keys(item.value.plugins ?? {}),
@@ -42,7 +42,7 @@ export function CommandPalette({ onClose, pages }: { onClose: () => void; pages:
     for (const plugin of mergePluginCatalog(plugins.data?.items ?? [])) index.push({
       key: 'plugin:' + plugin.subsystem + ':' + plugin.name, type: 'plugin', title: plugin.name,
       detail: plugin.subsystem.toUpperCase() + ' · ' + plugin.category,
-      to: withQuery('/plugins', { name: plugin.name, subsystem: plugin.subsystem }), hosts: [], plugins: [plugin.name],
+      to: withQuery('/plugins', { env: envId, name: plugin.name, subsystem: plugin.subsystem }), hosts: [], plugins: [plugin.name],
     });
     for (const entry of history.data?.items ?? []) index.push({
       key: 'snapshot:' + entry.id, type: 'snapshot', title: `${entry.resource_name || entry.resource_id} · v${entry.version_no}`,
@@ -50,7 +50,7 @@ export function CommandPalette({ onClose, pages }: { onClose: () => void; pages:
       to: historyPath(entry.resource_type, entry.resource_id, envId, entry.id), hosts: [], plugins: [],
     });
     const terms = search.split(/\s+/).filter(Boolean);
-    return index.filter((item) => canOpenPage(user, item.type === '页面' ? item.to : '/' + (item.to.split(/[/?]/)[1] ?? '')) && terms.every((term) => {
+    return index.filter((item) => canOpenPage(user, item.type === '页面' ? item.to.split('?')[0] : '/' + (item.to.split(/[/?]/)[1] ?? '')) && terms.every((term) => {
       const split = term.indexOf(':');
       const prefix = split > 0 ? term.slice(0, split) : '';
       const value = split > 0 ? term.slice(split + 1) : term;

@@ -4,7 +4,7 @@ import { nodesOf } from '../utils/upstream';
 import { object, str } from '../utils/json';
 
 export function UpstreamsPage() {
-  return <ResourceInventory type="upstreams" title="上游管理" description="查看负载均衡、服务发现、节点权重和健康检查配置。"
+  return <ResourceInventory type="upstreams" title="上游管理"
     fields={[
       { title: '负载均衡', render: (_, item) => <Tag color="blue">{str(item.value.type, 'roundrobin')}</Tag> },
       { title: '协议', render: (_, item) => <code>{str(item.value.scheme, 'http')}</code> },

@@ -1,36 +1,42 @@
-import { Alert, Button, Input, InputNumber, Modal, Progress, Segmented, Slider, Space, Tag } from 'antd';
+import { Alert, Button, Input, InputNumber, Progress, Segmented, Slider, Space, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { usePluginDetail } from '../api';
 import { useConsole } from '../context';
 import type { Json, JsonObject, Plugin } from '../types';
 import { array, change, errorText, num, object, parseObject, pretty, str, strings } from '../utils/json';
 import { runRegex } from '../utils/regex';
-import { EnvironmentBadge } from './Common';
 import { Field, JsonField, NumberField, pluginField, TextField, ToggleField, VarsBuilder } from './EditorFields';
 import type { SetField } from './EditorFields';
 import { JsonEditor } from './JsonEditor';
 
-interface Props { name: string; config: JsonObject; schema?: Plugin['schema']; onApply: (config: JsonObject) => void; onClose: () => void }
+interface Props {
+  name: string; config: JsonObject; schema?: Plugin['schema'];
+  onChange: (config: JsonObject) => void; onInvalid: (invalid: boolean) => void;
+}
 const supported = ['forward-auth', 'proxy-rewrite', 'traffic-split', 'limit-count', 'cors', 'real-ip'];
-export function PluginVisualModal(props: Props) { return <PluginEditor key={props.name} {...props} />; }
-function PluginEditor({ name, config, schema, onApply, onClose }: Props) {
-  const { env, envId } = useConsole();
-  const [doc, setDoc] = useState(config);
-  const [text, setText] = useState(pretty(config));
+export function PluginEditor({ name, config: doc, schema, onChange, onInvalid }: Props) {
+  const { envId } = useConsole();
+  const [text, setText] = useState(() => pretty(doc));
   const [mode, setMode] = useState(supported.includes(name) ? '表单' : 'JSON');
   const detail = usePluginDetail(envId, name, undefined, !schema && mode === 'JSON');
   const resolvedSchema = schema ?? detail.data?.items?.[0]?.schema;
   const [error, setError] = useState('');
   const [invalidFields, setInvalidFields] = useState<string[]>([]);
-  const invalid = (field: string, status: boolean) => setInvalidFields((items) =>
-    status ? [...new Set([...items, field])] : items.filter((item) => item !== field));
-  const set: SetField = (key, value) => setDoc((current) => change(current, key, value));
+  function invalid(field: string, status: boolean) {
+    const next = invalidFields.filter(item => item !== field);
+    if (status) next.push(field);
+    setInvalidFields(next);
+    onInvalid(next.length > 0);
+  }
+  const set: SetField = (key, value) => onChange(change(doc, key, value));
+  function updateJson(value: string) {
+    setText(value);
+    try { onChange(parseObject(value)); setError(''); onInvalid(false); }
+    catch (cause) { setError(errorText(cause)); onInvalid(true); }
+  }
   function toggle(next: string) {
-    try {
-      if (next === '表单') setDoc(parseObject(text));
-      else setText(pretty(doc));
-      setMode(next); setError('');
-    } catch (cause) { setError(errorText(cause)); }
+    if (next === 'JSON') setText(pretty(doc));
+    setMode(next);
   }
   const f = (key: string, label: string, kind?: 'text' | 'number' | 'boolean' | 'tags') => pluginField(key, label, doc, set, kind);
   const jsonField = (key: string, label: string) => <JsonField key={key} label={label} value={doc[key]}
@@ -50,23 +56,17 @@ function PluginEditor({ name, config, schema, onApply, onClose }: Props) {
       {f('expose_headers', '对客户端公开的响应头')}{f('max_age', '预检缓存（秒）', 'number')}{f('allow_credential', '允许凭证', 'boolean')}</div>,
     'real-ip': () => <>{f('source', '客户端 IP 来源变量')}{f('trusted_addresses', '可信代理地址 / CIDR', 'tags')}{f('recursive', '递归解析', 'boolean')}</>,
   };
-  return <Modal open width={780} title={<Space wrap>配置插件 · {name}<EnvironmentBadge env={env} /></Space>} onCancel={onClose} maskClosable={false}
-    onOk={() => {
-      try { onApply(mode === 'JSON' ? parseObject(text) : doc); }
-      catch (cause) { setError(errorText(cause)); }
-    }} okText="应用到草稿" cancelText="取消" okButtonProps={{ disabled: mode === '表单' && invalidFields.length > 0 }}>
-    <div className="stack">
-      {supported.includes(name) && <Segmented options={['表单', 'JSON']} value={mode} onChange={toggle} disabled={mode === '表单' && invalidFields.length > 0} />}
+  return <div className="stack">
+      {supported.includes(name) && <Segmented options={['表单', 'JSON']} value={mode} onChange={toggle} disabled={Boolean(error || invalidFields.length)} />}
       {error && <Alert showIcon type="error" message={error} />}
-      {mode === 'JSON' ? <JsonEditor value={text} onChange={setText} schema={resolvedSchema} label={name + ' JSON 配置'} /> :
+      {mode === 'JSON' ? <JsonEditor value={text} onChange={updateJson} schema={resolvedSchema} label={name + ' JSON 配置'} /> :
         <div className="stack">{forms[name]?.()}
           <ToggleField label="停用此插件（_meta.disable）" value={object(doc._meta).disable}
             onChange={(value) => set('_meta', { ...object(doc._meta), disable: value })} />
           <NumberField label="覆盖执行优先级（_meta.priority）" value={object(doc._meta).priority}
             onChange={(value) => set('_meta', change(object(doc._meta), 'priority', value))} />
         </div>}
-    </div>
-  </Modal>;
+    </div>;
 }
 function RewriteFields({ doc, set }: { doc: JsonObject; set: SetField }) {
   const [sample, setSample] = useState('/api/v1/orders');

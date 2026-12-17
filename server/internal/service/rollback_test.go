@@ -102,7 +102,7 @@ func TestDeletedRouteRestoresOriginalID(t *testing.T) {
 	if _, err := s.UpsertResource(ctx, actor, "test", "routes", id, routeWithSecret("synthetic-delete"), "create", ""); err != nil {
 		t.Fatal(err)
 	}
-	deleted, err := s.DeleteResource(ctx, actor, "test", "routes", id, "delete")
+	deleted, err := s.DeleteResource(ctx, actor, "test", "routes", id, "delete", "")
 	if err != nil || deleted.Status != "deleted" || deleted.Action != "delete" {
 		t.Fatalf("delete snapshot: %#v %v", deleted, err)
 	}
@@ -180,7 +180,7 @@ func TestMockRestoresCommittedChangesOnRestart(t *testing.T) {
 	if _, err := s.UpsertResource(ctx, actor, "test", "routes", "persist-mock", routeWithSecret("synthetic-restart"), "create", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DeleteResource(ctx, actor, "prod", "routes", "auth-public-api", "delete"); err != nil {
+	if _, err := s.DeleteResource(ctx, actor, "prod", "routes", "auth-public-api", "delete", ""); err != nil {
 		t.Fatal(err)
 	}
 	restarted := New(s.Repo, s.Cipher, apisix.NewFactory(s.Cipher))

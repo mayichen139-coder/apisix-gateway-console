@@ -22,7 +22,8 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
   const { envId, env, canWrite } = useConsole();
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState('');
-  const [editor, setEditor] = useState<string | null>();
+  const [editor, setEditor] = useState<string | null | undefined>(() =>
+    canWrite && params.get('edit') === 'all' ? params.get('item') ?? undefined : undefined);
   const [showCredentials, setShowCredentials] = useState<string>();
   const [change, setChange] = useState<ResourceChange>();
   const [deleteId, setDeleteId] = useState<string>();
@@ -34,6 +35,8 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
     .join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
   function view(id?: string) {
     const next = new URLSearchParams(params);
+    next.set('env', envId);
+    next.delete('edit');
     if (id) next.set('item', id); else next.delete('item');
     setParams(next, { replace: true });
   }
@@ -66,7 +69,7 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
           } },
           { title: '引用', render: (_, item) => item.ref_count ?? '—' },
           { title: '最后操作人 / 时间', width: 168, render: (_, item) => <LastOperatorCell item={item} /> },
-          { title: '操作', render: (_, item) => <Space wrap size={6}>
+          { title: '操作', fixed: 'right', width: canWrite ? 244 : 146, render: (_, item) => <Space wrap size={6}>
             <Button size="small" type="text" icon={<EyeOutlined aria-hidden="true"  />} onClick={() => view(item.id)}>详情</Button>
             {type === 'consumers' && <Button size="small" onClick={() => setShowCredentials(str(item.value.username, item.id))}>凭证</Button>}
             <Link to={historyPath(type, item.id, envId)}><HistoryOutlined aria-hidden="true"  /> 历史</Link>
@@ -89,7 +92,7 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
           <Button danger onClick={() => {
             if (!detail.data) return;
             setChange({ type, id: detail.data.id, value: detail.data.value, hash: detail.data.hash, method: 'DELETE' });
-          }}>Dry-Run 校验并删除</Button></div>}
+          }}>检查并删除</Button></div>}
     </Drawer>
     <ResourceJsonDrawer open={editor !== undefined} type={type} item={editor === null ? undefined : detail.data}
       loading={typeof editor === 'string' && detail.isLoading} error={typeof editor === 'string' ? detail.error : undefined}
@@ -111,12 +114,12 @@ function CredentialsDrawer({ username, onClose }: { username: string; onClose: (
       onClose={onClose} extra={canWrite && <Button type="primary" icon={<PlusOutlined aria-hidden="true"  />} onClick={() => setEdit('new')}>添加凭证</Button>}>
       <div className="stack">
         {query.error && <RequestError error={query.error} retry={query.refetch} />}
-        {query.isLoading ? <TableSkeleton columns={3} /> : <Table<ResourceItem> size="small" rowKey="id" dataSource={query.data?.items ?? []} pagination={{ defaultPageSize: 20 }}
+        {query.isLoading ? <TableSkeleton columns={3} /> : <Table<ResourceItem> size="small" rowKey="id" scroll={{ x: 575 }} dataSource={query.data?.items ?? []} pagination={{ defaultPageSize: 20 }}
           expandable={{ expandedRowRender: (item) => <JsonCode value={item.value} /> }}
           columns={[
             { title: '凭证 ID', dataIndex: 'id', render: (id) => <code>{id}</code> },
             { title: '认证插件', render: (_, item) => Object.keys(object(item.value.plugins)).join(', ') || '—' },
-            { title: '操作', render: (_, item) => <Space wrap>
+            { title: '操作', fixed: 'right', width: 178, render: (_, item) => <Space wrap>
               <Link to={historyPath('credentials', username + '/' + item.id, envId)} onClick={onClose}>历史</Link>
               {canWrite && <><Button size="small" onClick={() => setEdit(item)}>编辑</Button><Button size="small" danger
                 onClick={() => setChange({ type: 'credentials', method: 'DELETE', id: item.id, username, value: item.value, hash: item.hash })}>删除</Button></>}

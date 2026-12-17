@@ -119,6 +119,7 @@ async function evaluate(expression: Json, values: Map<string, string>): Promise<
 export async function simulate(request: MatchRequest, routes: ResourceItem[], services: ResourceItem[], upstreams: ResourceItem[], configs: ResourceItem[], plugins?: Plugin[]) {
   const path = request.uri.split('?')[0] || '/';
   const values = variables(request);
+  let uncertain = false;
   const rejected: { route: ResourceItem; reason: string }[] = [];
   const eligible: { route: ResourceItem; effective: ReturnType<typeof resolveRouteInheritance>; uri: string; priority: number; hostRank: number }[] = [];
   for (const route of routes) {
@@ -135,12 +136,13 @@ export async function simulate(request: MatchRequest, routes: ResourceItem[], se
     else if (!uris.length) reason = 'URI 未命中 · ' + listOrSingle(doc, 'uris', 'uri').join(', ');
     else if (methods.length && !methods.includes(request.method)) reason = 'Method 不允许 · ' + methods.join(', ');
     else if (addresses.length && !addresses.some((candidate) => ipMatch(request.ip, candidate))) reason = '客户端 IP 不在配置的地址范围内';
-    else if (doc.filter_func) reason = '自定义 Lua filter_func 需要在网关验证';
+    else if (doc.filter_func) { uncertain = true; reason = 'Lua filter_func 需网关验证'; }
     else if (doc.service_id && !effective.svc) reason = '关联 Service 不存在';
     else if (doc.plugin_config_id && !effective.pc) reason = '关联 Plugin Config 不存在';
     else {
       for (const expression of array(doc.vars)) {
         const result = await evaluate(expression, values);
+        if (result.unsupported) uncertain = true;
         if (!result.ok) { reason = result.reason ?? 'vars 条件未命中'; break; }
       }
     }
@@ -165,5 +167,5 @@ export async function simulate(request: MatchRequest, routes: ResourceItem[], se
       if (result.matched) { rewritten = result.output; break; }
     }
   }
-  return { winner, runners: eligible.slice(1), rejected, rewritten, rewriteWarning };
+  return { uncertain: uncertain || Boolean(winner?.route.value.script || rewriteWarning), winner, runners: eligible.slice(1), rejected, rewritten, rewriteWarning };
 }

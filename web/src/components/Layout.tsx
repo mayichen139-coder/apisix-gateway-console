@@ -8,50 +8,54 @@ import type { MenuProps } from 'antd';
 import { useIsFetching } from '@tanstack/react-query';
 import { isValidElement, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useBlocker, useLocation, useNavigate } from 'react-router-dom';
-import { api, envPath, queryClient, useApi } from '../api';
+import { api, queryClient, useApi, withQuery } from '../api';
 import { Brand, DetailSkeleton, OverviewSkeleton, Panel, RequestError, TableSkeleton } from './Common';
-import { canOpenPage } from '../navigation';
+import { canOpenPage, resourceKey } from '../navigation';
 import { CommandPalette } from './CommandPalette';
-import { ConsoleContext } from '../context';
+import { ConsoleContext, useConsole } from '../context';
 import type { AuthInfo, AuthSession, Environment, Items, User } from '../types';
 import { errorText } from '../utils/json';
 import { canManageEnvs, canReadEnv, canWriteEnv } from '../utils/perm';
 
+function MenuLink({ to, children }: { to: string; children: string }) {
+  const { envId } = useConsole();
+  return <Link to={withQuery(to, { env: envId })}>{children}</Link>;
+}
 const modules: NonNullable<MenuProps['items']> = [
-  { key: '/', icon: <AppstoreOutlined aria-hidden="true"  />, label: <Link to="/">概览</Link> },
+  { key: '/', icon: <AppstoreOutlined aria-hidden="true"  />, label: <MenuLink to="/">概览</MenuLink> },
   { key: 'routing', icon: <BranchesOutlined aria-hidden="true"  />, label: '路由管理', children: [
-    { key: '/routes', label: <Link to="/routes">HTTP 路由</Link> },
-    { key: '/stream-routes', label: <Link to="/stream-routes">Stream 路由</Link> },
-    { key: '/simulator', label: <Link to="/simulator">本地匹配模拟</Link> },
+    { key: '/routes', label: <MenuLink to="/routes">HTTP 路由</MenuLink> },
+    { key: '/stream-routes', label: <MenuLink to="/stream-routes">Stream 路由</MenuLink> },
+    { key: '/simulator', label: <MenuLink to="/simulator">本地匹配模拟</MenuLink> },
   ] },
   { key: 'services', icon: <ClusterOutlined aria-hidden="true"  />, label: '服务与上游', children: [
-    { key: '/services', label: <Link to="/services">服务管理</Link> },
-    { key: '/upstreams', label: <Link to="/upstreams">上游管理</Link> },
-    { key: '/protos', label: <Link to="/protos">Proto 管理</Link> },
+    { key: '/services', label: <MenuLink to="/services">服务管理</MenuLink> },
+    { key: '/upstreams', label: <MenuLink to="/upstreams">上游管理</MenuLink> },
+    { key: '/protos', label: <MenuLink to="/protos">Proto 管理</MenuLink> },
   ] },
   { key: 'consumers', icon: <TeamOutlined aria-hidden="true"  />, label: '消费者', children: [
-    { key: '/consumers', label: <Link to="/consumers">消费者与凭证</Link> },
-    { key: '/consumer-groups', label: <Link to="/consumer-groups">消费者分组</Link> },
+    { key: '/consumers', label: <MenuLink to="/consumers">消费者与凭证</MenuLink> },
+    { key: '/consumer-groups', label: <MenuLink to="/consumer-groups">消费者分组</MenuLink> },
   ] },
   { key: 'plugins', icon: <ApiOutlined aria-hidden="true"  />, label: '插件与公共配置', children: [
-    { key: '/plugins', label: <Link to="/plugins">插件目录</Link> },
-    { key: '/plugin-configs', label: <Link to="/plugin-configs">公共插件配置</Link> },
-    { key: '/global-rules', label: <Link to="/global-rules">全局规则</Link> },
-    { key: '/plugin-metadata', label: <Link to="/plugin-metadata">插件元数据</Link> },
-    { key: '/templates', label: <Link to="/templates">配置模板</Link> },
+    { key: '/plugins', label: <MenuLink to="/plugins">插件目录</MenuLink> },
+    { key: '/plugin-configs', label: <MenuLink to="/plugin-configs">公共插件配置</MenuLink> },
+    { key: '/global-rules', label: <MenuLink to="/global-rules">全局规则</MenuLink> },
+    { key: '/plugin-metadata', label: <MenuLink to="/plugin-metadata">插件元数据</MenuLink> },
+    { key: '/templates', label: <MenuLink to="/templates">配置模板</MenuLink> },
   ] },
   { key: 'certificates', icon: <LockOutlined aria-hidden="true"  />, label: '证书与密钥', children: [
-    { key: '/ssls', label: <Link to="/ssls">SSL 证书</Link> },
-    { key: '/secrets', label: <Link to="/secrets">密钥管理</Link> },
+    { key: '/ssls', label: <MenuLink to="/ssls">SSL 证书</MenuLink> },
+    { key: '/secrets', label: <MenuLink to="/secrets">密钥管理</MenuLink> },
   ] },
   { key: 'history', icon: <HistoryOutlined aria-hidden="true"  />, label: '配置历史与回滚', children: [
-    { key: '/snapshots', label: <Link to="/snapshots">版本快照与回滚</Link> },
-    { key: '/audit', label: <Link to="/audit">操作记录</Link> },
+    { key: '/snapshots', label: <MenuLink to="/snapshots">版本快照与回滚</MenuLink> },
+    { key: '/audit', label: <MenuLink to="/audit">操作记录</MenuLink> },
   ] },
   { key: 'settings', icon: <SettingOutlined aria-hidden="true"  />, label: '环境与设置', children: [
-    { key: '/settings/environments', label: <Link to="/settings/environments">环境管理</Link> },
-    { key: '/settings/transfer', label: <Link to="/settings/transfer">导入与导出</Link> },
-    { key: '/settings/users', label: <Link to="/settings/users">认证与应急账号</Link> },
+    { key: '/settings/environments', label: <MenuLink to="/settings/environments">环境管理</MenuLink> },
+    { key: '/settings/transfer', label: <MenuLink to="/settings/transfer">导入与导出</MenuLink> },
+    { key: '/settings/users', label: <MenuLink to="/settings/users">认证与应急账号</MenuLink> },
   ] },
 ];
 const sectionFor = (path: string) => modules.find((entry) => entry && 'children' in entry &&
@@ -103,8 +107,6 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
   const active = location.pathname.startsWith('/settings/') ? location.pathname : '/' + (location.pathname.split('/')[1] ?? '');
   const group = sectionFor(active);
   const [openKeys, setOpenKeys] = useState<string[]>(group ? [group] : []);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => Boolean(dirty.current.size &&
-    (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search)));
   useEffect(() => { setOpenKeys(group ? [group] : []); }, [group]);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -124,8 +126,9 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
     .find((item) => item && String(item.key).startsWith('/'));
   const home = startPage ? String(startPage.key) : '/';
   const visible = canOpenPage(user, active);
-  const linkedEnv = location.pathname === '/snapshots' ? new URLSearchParams(location.search).get('env') : null;
-  const env = envs.find((item) => item.id === linkedEnv) ?? envs.find((item) => item.id === selected) ?? envs.find((item) => item.env_type === 'test') ?? envs[0];
+  const linkedEnv = new URLSearchParams(location.search).get('env');
+  const env = linkedEnv !== null ? envs.find(item => item.id === linkedEnv) :
+    envs.find(item => item.id === selected) ?? envs.find(item => item.env_type === 'test') ?? envs[0];
   const role = user.auth_source === 'oidc'
     ? canManageEnvs(user) ? 'Admin' : env ? user.env_roles?.[env.id] ?? 'Viewer' : user.global_role
     : user.global_role === 'Admin' ? 'Admin' : user.env_roles?.[env?.id ?? ''] || user.global_role;
@@ -136,24 +139,16 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
       localStorage.setItem('apisix-env', envId);
     }
   }, [envId, linkedEnv]);
-  useEffect(() => { window.scrollTo(0, 0); }, [location.pathname, envId]);
+  const pageKey = resourceKey(location, envId);
+  const blocker = useBlocker(({ nextLocation }) =>
+    dirty.current.size > 0 && resourceKey(nextLocation, envId) !== pageKey);
+  useEffect(() => { window.scrollTo(0, 0); }, [pageKey]);
   function switchEnv(id: string) {
-    async function apply() {
-      dirty.current.clear();
-      const prefix = envPath(envId);
-      await queryClient.cancelQueries({ predicate: ({ queryKey }) => String(queryKey[0]).startsWith(prefix + '/') });
-      localStorage.setItem('apisix-env', id);
-      setSelected(id);
-      if (linkedEnv) {
-        const params = new URLSearchParams(location.search);
-        params.set('env', id);
-        navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
-      }
-      setCommand(false);
-    }
-    if (dirty.current.size) modal.confirm({ title: '切换环境会丢弃未保存的草稿', content: envs.find((item) => item.id === id)?.name,
-      okText: '放弃修改并切换', cancelText: '留在此环境', autoFocusButton: 'cancel', onOk: apply });
-    else void apply();
+    if (id === envId) return;
+    const params = new URLSearchParams(location.search);
+    params.set('env', id);
+    navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+    setCommand(false);
   }
   const [refreshing, setRefreshing] = useState(false);
   async function refreshPermissions() {
@@ -200,7 +195,7 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
   const shared = { env, envs, envId, user, role, canWrite: canWriteEnv(user, envId), dark, setDirty };
   const pageCommands = menus.flatMap((item) => item && 'children' in item ? (item.children ?? []) : [item])
     .flatMap((item) => item && 'label' in item && isValidElement<{ children: string }>(item.label) ?
-      [{ to: String(item.key), title: item.label.props.children }] : []);
+      [{ to: withQuery(String(item.key), { env: envId }), title: item.label.props.children }] : []);
   const watermarkUser = user.display_name && user.display_name !== user.login
     ? `${user.display_name} (${user.login})`
     : user.display_name || user.login;
@@ -215,7 +210,7 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
             }} />
           {authAdminURL ? <Tooltip title="前往认证中心">
             <a className="brand-link" href={authAdminURL} target="_blank" rel="noopener noreferrer" aria-label="前往认证中心"><Brand /></a>
-          </Tooltip> : <Link className="brand-link" to={home} aria-label="APISIX Gateway Console 首页"><Brand /></Link>}
+          </Tooltip> : <Link className="brand-link" to={withQuery(home, { env: envId })} aria-label="APISIX Gateway Console 首页"><Brand /></Link>}
           {env && <div className={'env-picker ' + env.env_type}><span className="status-dot" /><Select aria-label="切换目标网关环境" variant="borderless"
             value={envId} onChange={switchEnv} options={envs.map((item) => ({
               value: item.id, label: `${item.env_type.toUpperCase()} · ${item.name.replace(/^(PROD|TEST)\s*[·:—-]?\s*/i, '')}`,
@@ -234,8 +229,8 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
       {env?.env_type === 'prod' && <div className="production-strip" role="status">
         <div className="production-message"><span className="production-label"><WarningOutlined aria-hidden="true" /> PRODUCTION</span>
           <span title={`生产环境 · ${env.name} · 保存经 Admin API 直接生效`}>生产环境 · {env.name} · 保存经 Admin API 直接生效</span></div>
-        <Space className="production-links">{shared.canWrite && canOpenPage(user, '/snapshots') && <Link to="/snapshots">快速回滚</Link>}
-          {canOpenPage(user, '/settings/environments') && <Link to="/settings/environments">节点探测</Link>}</Space>
+        <Space className="production-links">{shared.canWrite && canOpenPage(user, '/snapshots') && <Link to={withQuery('/snapshots', { env: envId })}>快速回滚</Link>}
+          {canOpenPage(user, '/settings/environments') && <Link to={withQuery('/settings/environments', { env: envId })}>节点探测</Link>}</Space>
       </div>}
       <div className="body-frame">
         {mobileOpen && <button className="mobile-scrim" aria-label="关闭侧栏" onClick={() => setMobileOpen(false)} />}
@@ -247,15 +242,18 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
         </aside>
         <main className="main-area" id="main-content">
           {environments.isLoading ? <PageSkeleton path={location.pathname} /> : environments.error ? <RequestError error={environments.error} retry={environments.refetch} /> :
+            linkedEnv !== null && !env ? <Alert type="error" showIcon message="目标环境不存在或无访问权限"
+              action={envs.length > 0 && <Select placeholder="选择环境" onChange={switchEnv}
+                options={envs.map(item => ({ value: item.id, label: item.name }))} />} /> :
             (location.pathname === '/login' || (!visible && location.pathname === '/')) && home !== location.pathname ?
-              <Navigate to={home} replace /> :
+              <Navigate to={withQuery(home, { env: envId })} replace /> :
             !visible ? <Alert showIcon type="info" message="当前账号没有此页面的访问权限"
-              action={startPage && <Link to={home}>前往可用页面</Link>} /> :
+              action={startPage && <Link to={withQuery(home, { env: envId })}>前往可用页面</Link>} /> :
             !env && !['/settings/environments', '/settings/users'].includes(location.pathname) ?
               <Panel className="resource-result"><Result icon={<ClusterOutlined />} title="尚未接入 APISIX 集群"
                 subTitle="添加一个或多个 Apache APISIX Admin API 环境，即可开始管理路由、服务、上游与版本快照。"
                 extra={canOpenPage(user, '/settings/environments') && <Button type="primary" onClick={() => navigate('/settings/environments')}>接入首个 APISIX 集群</Button>} /></Panel> :
-              <div className="page-stage" key={envId + ':' + location.pathname}>
+              <div className="page-stage" key={pageKey}>
                 <Suspense fallback={<PageSkeleton path={location.pathname} />}><Outlet /></Suspense>
               </div>}
         </main>

@@ -217,9 +217,8 @@ kbd { background: var(--bg-surface); color: var(--text-secondary); border: 1px s
 .heading-actions { justify-content: flex-end; }
 .pill { display: inline-flex; align-items: center; gap: 5px; width: fit-content; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-secondary);
   border-radius: 5px; padding: 1px 6px; font-size: 11px; line-height: 1.55; font-weight: 600; white-space: nowrap; }
-.pill.level { background: var(--brand-soft); color: var(--test-fg); border-color: var(--brand-border); }
-.pill.level-2, .pill.service-tag, .pill.plugin_config, .pill.custom { background: var(--purple-bg); color: var(--purple-fg); border-color: var(--purple-border); }
-.pill.level-3, .pill.overridden { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-border); }
+.pill.service-tag, .pill.plugin_config, .pill.custom { background: var(--purple-bg); color: var(--purple-fg); border-color: var(--purple-border); }
+.pill.overridden { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-border); }
 .pill.inherited { background: var(--cyan-bg); color: var(--cyan-fg); border-color: var(--cyan-border); border-style: dashed; }
 .pill.route { background: var(--brand-soft); color: var(--test-fg); border-color: var(--brand-border); }
 .pill.env-pill { white-space: normal; border-radius: 20px; }
@@ -620,3 +619,16 @@ a.kpi-card:hover { box-shadow: var(--shadow-hover); color: var(--text-primary); 
   .upstream-mode .ant-segmented-group { flex-wrap: wrap; }
   .upstream-mode .ant-segmented-item { flex: 1 1 auto; }
 }
+
+.change-list { max-height: 240px; overflow: auto; }
+.change-list > div { display: grid; grid-template-columns: 1fr 1fr auto 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.change-list code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.route-sections section, .route-sections .plugin-edit-row { scroll-margin-top: calc(var(--topbar-h) + 52px); }
+.route-operator { white-space: nowrap; font-size: 12px; }
+.advanced-fields { margin-top: 8px; }
+.advanced-fields summary, .plugin-edit-row summary { color: var(--text-secondary); cursor: pointer; }
+.advanced-fields[open] summary { margin-bottom: 10px; }
+.ant-table-cell { overflow-wrap: anywhere; }
+.route-row-actions .ant-btn { padding-inline: 5px; }
+.draft-bar-space { height: 72px; }

@@ -1,7 +1,7 @@
 import { DeleteOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Space, Table, Tabs, Tag } from 'antd';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, useResource, useResources, withQuery } from '../api';
 import { Drift, EmptyState, EnvironmentBadge, JsonCode, LastOperatorCell, Metric, PageHeader, Panel, PluginChain, PluginPill, RequestError, ResourceId, ResourceLink, ResourcePageState, TabCount, TableSkeleton, UpstreamLink } from '../components/Common';
 import { MutationConfirmModal } from '../components/MutationConfirmModal';
@@ -22,7 +22,8 @@ export function ServiceDetailPage() {
   const routes = useResources(envId, 'routes');
   const context = useRouteContext();
   const navigate = useNavigate();
-  const [edit, setEdit] = useState(false);
+  const [params] = useSearchParams();
+  const [edit, setEdit] = useState(canWrite && params.get('edit') === 'all');
   const [change, setChange] = useState<ResourceChange>();
   const [compare, setCompare] = useState<EffectivePlugin>();
   if (!service.data || (service.error instanceof ApiError && service.error.status === 404)) return <ResourcePageState
@@ -32,8 +33,8 @@ export function ServiceDetailPage() {
   const effective = resolveRouteInheritance({ service_id: id }, [item], context.upstreams, context.configs, context.plugins);
   const bound = (routes.data?.items ?? []).filter((route) => str(route.value.service_id) === id);
   return <>
-    <PageHeader title={label(item)} level={2} back={paths.services}
-      trail={[{ label: '服务与上游' }, { label: '服务管理', to: paths.services }, { label: label(item) }]}
+    <PageHeader title={label(item)} back={withQuery(paths.services, { env: envId })}
+      trail={[{ label: '服务与上游' }, { label: '服务管理', to: withQuery(paths.services, { env: envId }) }, { label: label(item) }]}
       description={<Space wrap><ResourceId id={id} /><Tag color="purple">Service</Tag><EnvironmentBadge env={env} /></Space>}
       actions={<><Button icon={<ReloadOutlined aria-hidden="true"  />} onClick={() => { void service.refetch(); void routes.refetch(); void context.retry(); }}>刷新</Button>
         {canWrite && <><Button danger icon={<DeleteOutlined aria-hidden="true"  />} onClick={() => setChange({ type: 'services', id, value, method: 'DELETE', hash: item.hash })}>删除</Button>
@@ -58,7 +59,7 @@ export function ServiceDetailPage() {
           <Panel title="公共插件"><PluginChain plugins={effective.plugins} /></Panel>
         </div> },
         { key: 'reverse', label: <TabCount label="关联 HTTP 路由" count={routes.data ? bound.length : undefined} />, children: <Panel title="从当前 Service 解析关联路由"
-          extra={<Link to={withQuery('/routes', { service: id })}>查看筛选列表</Link>}>
+          extra={<Link to={withQuery('/routes', { env: envId, service: id })}>查看筛选列表</Link>}>
           {routes.error ? <RequestError error={routes.error} retry={routes.refetch} /> : routes.isLoading ? <TableSkeleton columns={3} /> :
             <Table className="reference-table" rowKey="id" size="small" dataSource={bound} scroll={{ x: 660 }}
               locale={{ emptyText: <EmptyState description="当前没有 HTTP 路由引用此 Service" /> }} columns={[
@@ -66,7 +67,9 @@ export function ServiceDetailPage() {
                 <small className="table-meta mono">{route.id}</small></> },
               { title: '生效上游', render: (_, route) => <UpstreamLink upstream={resolveRouteInheritance(route.value, [item], context.upstreams, context.configs, context.plugins).upstream} /> },
               { title: '继承与覆盖', render: (_, route) => {
+                if (context.loading || context.errors.length) return '未知';
                 const resolution = resolveRouteInheritance(route.value, [item], context.upstreams, context.configs, context.plugins);
+                if (route.value.plugin_config_id && !resolution.pc) return 'Plugin Config 引用未找到';
                 return <Space wrap>{resolution.plugins.filter((plugin) => plugin.serviceCfg !== undefined).map((plugin) =>
                   plugin.sourceType === 'overridden' ? <Button size="small" type="text" key={plugin.name} onClick={() => setCompare(plugin)}>
                     <PluginPill plugin={plugin} /> 对比</Button> : <PluginPill key={plugin.name} plugin={plugin} />)}
@@ -79,11 +82,11 @@ export function ServiceDetailPage() {
       ]} />
       {bound.length === 0 && !routes.isLoading && !routes.error && <Alert type="info" showIcon message="当前没有 HTTP 路由引用此 Service。" />}
     </div>
-    <ServicePluginDiffModal plugin={compare} serviceId={id} onClose={() => setCompare(undefined)} />
+    <ServicePluginDiffModal plugin={compare} onClose={() => setCompare(undefined)} />
     <ResourceJsonDrawer open={edit} type="services" item={item} onClose={() => setEdit(false)} onRequest={setChange} />
     <MutationConfirmModal change={change} onClose={() => setChange(undefined)} onDone={() => {
       setEdit(false);
-      if (change?.method === 'DELETE') navigate(paths.services);
+      if (change?.method === 'DELETE') navigate(withQuery(paths.services, { env: envId }));
     }} />
   </>;
 }

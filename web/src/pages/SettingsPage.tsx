@@ -2,7 +2,7 @@ import { ApiOutlined, DeleteOutlined, DownloadOutlined, PlusOutlined, SafetyCert
 import { Alert, App, Button, Checkbox, Descriptions, Input, Modal, Space, Steps, Table, Tag } from 'antd';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError, envPath, queryClient, refreshEnvironment, segment, useApi } from '../api';
+import { api, ApiError, envPath, queryClient, refreshEnvironment, segment, useApi, withQuery } from '../api';
 import { EmptyState, EnvConfirmation, EnvironmentBadge, JsonCode, PageHeader, Panel, RequestError } from '../components/Common';
 import { DiffViewer } from '../components/DiffViewer';
 import { ChoiceField, Field, NumberField, TextField, ToggleField } from '../components/EditorFields';
@@ -244,13 +244,13 @@ function Transfer() {
         {review && <Button danger disabled={blocked || uncertain || Boolean(busy)} onClick={() => { setChecked(false); setConfirm(true); }}>确认导入</Button>}
       </div>
       {error && <Alert showIcon type="error" message={error} />}
-      {uncertain && <Alert showIcon type="warning" message="导入结果待核" description={<Space wrap><Link to="/snapshots">查看线上变更版本</Link>
+      {uncertain && <Alert showIcon type="warning" message="导入结果待核" description={<Space wrap><Link to={withQuery('/snapshots', { env: envId })}>查看线上变更版本</Link>
         <Button size="small" onClick={() => { setUncertain(false); setReview(undefined); }}>已核对线上，重新预检</Button></Space>} />}
       {review && <ImportPreview review={review.response} blocked={blocked} />}
       {execution && <>
         <Alert showIcon type={failed ? 'warning' : 'success'} message={failed ? '导入在首个失败项停止' : '导入执行完成'}
           description={`已完成 ${array(execution.succeeded).length} 项 · 跳过 ${array(execution.skipped).length} 项`} />
-        <JsonCode value={execution} copy /><Link to="/snapshots">查看写入生成的版本</Link>
+        <JsonCode value={execution} copy /><Link to={withQuery('/snapshots', { env: envId })}>查看写入生成的版本</Link>
       </>}
     </div></Panel>}
     {!canExport && !canImport && <Alert showIcon type="info" message="当前账号在此环境没有导入或导出权限" />}

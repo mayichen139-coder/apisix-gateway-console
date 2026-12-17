@@ -84,7 +84,7 @@ func TestNamedUpstreamBlocksReferencedSSLDeletion(t *testing.T) {
 		"tls": map[string]any{"client_cert_id": certID}, "example_secret": "$secret://vault/synthetic/client-key"}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.DeleteResource(ctx, who, "test", "ssls", certID, "reference guard")
+	_, err = s.DeleteResource(ctx, who, "test", "ssls", certID, "reference guard", "")
 	var blocked *Error
 	if !errors.As(err, &blocked) || blocked.Code != "RESOURCE_REFERENCED" || len(blocked.References) != 1 {
 		t.Fatalf("expected certificate deletion to be blocked by one reference, got %v", err)
@@ -100,5 +100,35 @@ func TestNamedUpstreamBlocksReferencedSSLDeletion(t *testing.T) {
 	secret := refsFor(refs, "secrets", "vault/synthetic")
 	if len(secret) != 1 || secret[0].Type != "upstreams" || secret[0].ID != upstreamID {
 		t.Fatalf("unexpected named upstream secret references: %+v", secret)
+	}
+}
+
+func TestDeleteVersionConflictDoesNotCreateSnapshotOrAudit(t *testing.T) {
+	ctx, svc, actor := fixture(t)
+	const id = "delete-version-guard"
+	created, err := svc.UpsertResource(ctx, actor, "test", "routes", id, routeWithSecret("synthetic"), "create", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.DeleteResource(ctx, actor, "test", "routes", id, "stale", "outdated")
+	var conflict *Error
+	if !errors.As(err, &conflict) || conflict.Status != 409 || conflict.Code != "HASH_MISMATCH" {
+		t.Fatalf("expected version conflict, got %v", err)
+	}
+	head, err := svc.Repo.LatestSnapshot(ctx, "test", "routes", id)
+	if err != nil || head.ID != created.Snapshot.ID {
+		t.Fatalf("conflict changed snapshot head: %v", err)
+	}
+	logs, err := svc.Repo.ListLogs(ctx, "test", id, "delete")
+	if err != nil || len(logs) != 0 {
+		t.Fatalf("unexpected delete logs: %d, %v", len(logs), err)
+	}
+	deleted, err := svc.DeleteResource(ctx, actor, "test", "routes", id, "approved", created.ResourceItem.Hash)
+	if err != nil || deleted.Status != "deleted" || deleted.Summary != "approved" {
+		t.Fatalf("matched delete failed: %v", err)
+	}
+	logs, err = svc.Repo.ListLogs(ctx, "test", id, "delete")
+	if err != nil || len(logs) != 1 || logs[0].AfterSnapshotID != deleted.ID {
+		t.Fatalf("missing deletion audit: %v", err)
 	}
 }

@@ -29,7 +29,7 @@ export function SnapshotsPage() {
   const id = params.get('resource_id') || undefined;
   const selected = params.get('version') ?? undefined;
   return <>
-    <PageHeader title="版本快照与回滚" description="查看控制台写入记录，比较线上配置并恢复历史版本。" trail={[{ label: '配置历史与回滚' }, { label: '版本快照与回滚' }]} />
+    <PageHeader title="版本快照与回滚" trail={[{ label: '配置历史与回滚' }, { label: '版本快照与回滚' }]} />
     <SnapshotHistory key={type + ':' + id} type={type as ResourceType | undefined} resourceId={id} initial={selected}
       filters onSelect={(version) => {
         setParams((current) => {
@@ -49,8 +49,8 @@ export function SnapshotsPage() {
       }} />
   </>;
 }
-export function SnapshotHistory({ type, resourceId, initial, filters = false, onSelect, onFilter }: {
-  type?: ResourceType; resourceId?: string; initial?: string; filters?: boolean;
+export function SnapshotHistory({ type, resourceId, initial, filters = false, disableRollback, onSelect, onFilter }: {
+  type?: ResourceType; resourceId?: string; initial?: string; filters?: boolean; disableRollback?: boolean;
   onSelect?: (id?: string) => void; onFilter?: (type?: string, id?: string) => void;
 }) {
   const { envId, env, canWrite } = useConsole();
@@ -107,7 +107,7 @@ export function SnapshotHistory({ type, resourceId, initial, filters = false, on
           <div className="stack">
             <div className="toolbar spread">
               <Segmented value={mode} onChange={setMode} options={['线上 vs 历史', '版本 A vs B']} />
-              {canWrite && versionA && <Button type="primary" icon={<RollbackOutlined aria-hidden="true"  />} onClick={() => {
+              {canWrite && versionA && <Button disabled={disableRollback} type="primary" icon={<RollbackOutlined aria-hidden="true"  />} onClick={() => {
                 setMode('线上 vs 历史'); setRollback(versionA.id);
               }}>{preview.data?.is_deleted_resource ? '恢复已删除资源' : `恢复到 v${versionA.version_no}`}</Button>}
             </div>

@@ -1,12 +1,12 @@
 import { App, Alert, Button, Input, Modal, Space, Tag } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError, credentialsPath, refreshEnvironment, resourcePath, withQuery } from '../api';
+import { api, ApiError, credentialsPath, refreshEnvironment, resourcePath } from '../api';
 import { useConsole } from '../context';
 import { historyPath } from '../navigation';
 import type { Items, Json, JsonObject, NativeType, ResourceItem, Snapshot, Validation } from '../types';
 import { resourceNames } from '../types';
-import { computeLineDiff } from '../utils/inheritance';
+import { displayValue, fieldChanges, summaryFor } from '../utils/changes';
 import { messageText, object, str } from '../utils/json';
 import { Busy, Drift, EnvConfirmation, EnvironmentBadge, References, RequestError } from './Common';
 import { DiffViewer } from './DiffViewer';
@@ -42,13 +42,16 @@ function Confirm({ change, onClose, onDone }: {
   const [validating, setValidating] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [summary, setSummary] = useState('');
+  const [manualSummary, setSummary] = useState<string>();
   const [checked, setChecked] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [writeError, setWriteError] = useState<unknown>();
   const credential = change.type === 'credentials';
   const deleting = change.method === 'DELETE';
-  const highRisk = credential || deleting || change.highRisk || preview?.external_drift || ['global_rules', 'plugin_metadata', 'secrets', 'ssls'].includes(change.type);
+  const value = change.value;
+  const hasLua = Boolean(value.script || value.filter_func ||
+    Object.values(object(value.plugins)).some(plugin => object(object(plugin)._meta).pre_function));
+  const highRisk = hasLua || credential || deleting || change.highRisk || preview?.external_drift || ['global_rules', 'plugin_metadata', 'secrets', 'ssls'].includes(change.type);
   const needCheck = env?.env_type === 'prod' || highRisk;
   const endpoint = change.type === 'credentials' ? credentialsPath(envId, change.username ?? '', change.id) : resourcePath(envId, change.type, change.id);
 
@@ -60,7 +63,7 @@ function Confirm({ change, onClose, onDone }: {
         const { items } = await api<Items<ResourceItem>>(credentialsPath(envId, change.username ?? ''), { signal });
         const current = (items ?? []).find((item) => item.id === change.id);
         return {
-          valid: !deleting || Boolean(current), errors: [], warnings: ['凭证由写入接口执行服务端校验。'],
+          valid: Boolean(current || change.create), errors: current || change.create ? [] : ['凭证不存在'], warnings: [],
           current_masked: current?.value ?? null, candidate_masked: change.value, current_hash: current?.hash,
           external_drift: current?.external_drift ?? false, impacted_refs: [],
         };
@@ -85,17 +88,14 @@ function Confirm({ change, onClose, onDone }: {
 
   const diffBefore = useMemo(() => stripServerTimestamps(preview?.current_masked, change.id), [preview?.current_masked, change.id]);
   const diffAfter = useMemo(() => deleting ? null : stripServerTimestamps(preview?.candidate_masked, change.id), [deleting, preview?.candidate_masked, change.id]);
-  const hasEffectiveChange = useMemo(() => {
-    if (!preview) return true;
-    if (deleting || change.create) return true;
-    return computeLineDiff(diffBefore, diffAfter).some((line) => line.type !== 'ctx');
-  }, [preview, deleting, change.create, diffBefore, diffAfter]);
-  const noEffectiveChange = Boolean(preview && !deleting && !change.create && !hasEffectiveChange);
+  const changes = useMemo(() => fieldChanges(diffBefore ?? undefined, diffAfter ?? undefined), [diffBefore, diffAfter]);
+  const summary = manualSummary ?? (highRisk || change.create ? '' : summaryFor(changes));
+  const noEffectiveChange = Boolean(preview && !deleting && !change.create && !changes.length);
   const stale = Boolean(preview && (change.create && preview.current_masked !== null ||
     change.hash && preview.current_hash !== change.hash));
   const blocked = !preview?.valid || stale || noEffectiveChange || (deleting && Boolean(preview?.impacted_refs?.length));
   function revalidate() {
-    setValidating(true); setPreview(undefined); setError(undefined); setWriteError(undefined); setChecked(false); setAttempt(attempt + 1);
+    setSummary(undefined); setValidating(true); setPreview(undefined); setError(undefined); setWriteError(undefined); setChecked(false); setAttempt(attempt + 1);
   }
   async function execute() {
     if (!canWrite || blocked || !preview || !summary.trim() || needCheck && !checked || busy || uncertain) return;
@@ -115,9 +115,9 @@ function Confirm({ change, onClose, onDone }: {
         }
       }
       submitted = true;
-      const result = await api<WriteResult>(deleting ? withDeleteSummary(endpoint, summary.trim()) : endpoint, {
+      const result = await api<WriteResult>(endpoint, {
         method: change.method,
-        body: deleting ? undefined : { value: change.value, summary: summary.trim(), expected_hash: preview.current_hash ?? '' },
+        body: { value: deleting ? undefined : change.value, summary: summary.trim(), expected_hash: change.hash ?? preview.current_hash ?? '' },
       });
       void refreshEnvironment(envId);
       const snapshot = result.snapshot;
@@ -133,7 +133,7 @@ function Confirm({ change, onClose, onDone }: {
       }
     } finally { setBusy(false); }
   }
-  return <Modal open width={840} title={<Space wrap>{deleting ? '校验并删除' : 'Dry-Run 校验并保存'}<EnvironmentBadge env={env} /></Space>}
+  return <Modal open width={840} title={<Space wrap>{deleting ? '检查并删除' : credential ? '检查并保存凭证' : 'Dry-Run 校验并保存'}<EnvironmentBadge env={env} /></Space>}
     onCancel={busy ? undefined : onClose} maskClosable={false} keyboard={!busy} closable={!busy}
     footer={<Space wrap><Button onClick={onClose} disabled={busy} autoFocus>取消</Button>
       <Button type="primary" danger={deleting} loading={busy} onClick={() => void execute()}
@@ -144,16 +144,22 @@ function Confirm({ change, onClose, onDone }: {
       {validating && <Busy />}
       {error !== undefined && <RequestError error={error} retry={revalidate} />}
       {preview && <>
-        <Alert showIcon type={preview.valid ? credential ? 'info' : 'success' : 'error'}
-          message={credential ? '凭证线上预读' : preview.valid ? 'Dry-Run 校验通过' : 'Dry-Run 校验失败'} />
+        <Alert showIcon type={!preview.valid || stale ? 'error' : credential || deleting ? 'info' : 'success'}
+          message={credential ? '凭证已预读，提交时由服务端校验' : deleting ?
+            '已预读线上配置和引用，删除时复核版本与引用' : preview.valid ? 'Dry-Run 校验通过' : 'Dry-Run 校验失败'} />
         {(preview.errors ?? []).map((entry, index) => <Alert key={index} type="error" showIcon message={messageText(entry)} />)}
         {(preview.warnings ?? []).map((entry, index) => <Alert key={index} type="warning" showIcon message={messageText(entry)} />)}
         <Drift visible={preview.external_drift} />
         {stale && <Alert showIcon type="error" message={change.create ? '该 ID 已存在，请选择其他 ID。' : '编辑底稿已过期，请重新加载线上配置。'} />}
-        <section><h3>影响引用</h3><References refs={preview.impacted_refs} /></section>
+        {!credential && <section><h3>影响引用</h3><References refs={preview.impacted_refs} /></section>}
         {deleting && Boolean(preview.impacted_refs?.length) && <Alert showIcon type="error" message="资源仍被引用，解除引用后可删除。" />}
         {noEffectiveChange && <Alert showIcon type="info" message="配置无变更" />}
-        <DiffViewer before={diffBefore} after={diffAfter}
+        {changes.length > 0 && <section className="change-list" aria-label="字段变更">
+          {changes.map(({ path, before, after }) => <div key={path}>
+            <code>{path}</code><code>{displayValue(before)}</code><span>→</span><code>{displayValue(after)}</code>
+          </div>)}
+        </section>}
+        <DiffViewer before={preview.current_masked} after={deleting ? null : preview.candidate_masked}
           afterTitle={deleting ? '删除后' : '拟保存'} />
       </>}
       {writeError !== undefined && <RequestError error={writeError} />}
@@ -167,11 +173,4 @@ function Confirm({ change, onClose, onDone }: {
       <EnvConfirmation highRisk={highRisk} checked={checked} onChange={setChecked} />
     </div>
   </Modal>;
-}
-function withDeleteSummary(path: string, summary: string) {
-  if (!path.includes('?')) return withQuery(path, { summary });
-  const [base, query] = path.split('?', 2);
-  const params = new URLSearchParams(query);
-  params.set('summary', summary);
-  return base + '?' + params.toString();
 }

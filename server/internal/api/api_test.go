@@ -480,3 +480,35 @@ func TestPerformanceCompressionCachingAndSlimPlugins(t *testing.T) {
 		t.Fatalf("expected index Cache-Control=no-cache, got %q", idx.Header().Get("Cache-Control"))
 	}
 }
+
+func TestDeleteExpectedHash(t *testing.T) {
+	app := testAPI(t)
+	token, _ := signIn(t, app, "operator", "Operator@123456")
+	const path = "/api/v1/envs/test/resources/routes/delete-version"
+	readHash := func() string {
+		t.Helper()
+		var item service.ResourceItem
+		r := call(t, app, "GET", path, "", token, 200)
+		if err := json.Unmarshal(r.Body.Bytes(), &item); err != nil || item.Hash == "" {
+			t.Fatalf("missing live hash: %v", err)
+		}
+		return item.Hash
+	}
+	call(t, app, "PUT", path, `{"value":{"uri":"/first","upstream_id":"upstream-orders-app"}}`, token, 200)
+	old := readHash()
+	call(t, app, "PUT", path, `{"value":{"uri":"/second","upstream_id":"upstream-orders-app"}}`, token, 200)
+	current := readHash()
+	for _, input := range []struct{ query, body string }{
+		{"?expected_hash=" + old, ""},
+		{"", `{"expected_hash":"` + old + `"}`},
+	} {
+		res := call(t, app, "DELETE", path+input.query, input.body, token, 409)
+		if !strings.Contains(res.Body.String(), "HASH_MISMATCH") || readHash() != current {
+			t.Fatal("stale delete did not preserve the current version")
+		}
+	}
+	call(t, app, "DELETE", path, `{"summary":"remove","expected_hash":"`+current+`"}`, token, 200)
+	call(t, app, "GET", path, "", token, 404)
+	call(t, app, "DELETE", path+"?expected_hash="+current, "", token, 409)
+	call(t, app, "DELETE", path, "", token, 404)
+}

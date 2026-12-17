@@ -37,11 +37,10 @@ export function PluginCatalogPage({ initialTab = 'catalog' }: { initialTab?: 'ca
     { value: 'unloaded', label: `3.15.0 未加载 (${plugins.data ? index.filter((entry) => !entry.loaded && !entry.custom).length : '—'})` },
     { value: 'custom', label: `自研 (${index.filter((entry) => entry.custom).length})` },
   ];
-  function closePlugin() { setPlugin(undefined); if (params.has('name')) setParams({}, { replace: true }); }
+  function closePlugin() { setPlugin(undefined); if (params.has('name')) setParams({ env: envId }, { replace: true }); }
   return <>
     <PageHeader title={initialTab === 'templates' ? '配置模板' : '插件目录'}
-      trail={[{ label: '插件与公共配置' }, { label: initialTab === 'templates' ? '配置模板' : '插件目录' }]}
-      description="对照 APISIX 3.15.0 静态目录、当前环境加载状态和插件 Schema。" />
+      trail={[{ label: '插件与公共配置' }, { label: initialTab === 'templates' ? '配置模板' : '插件目录' }]} />
     <Tabs activeKey={tab} onChange={(value) => setTab(value as 'catalog' | 'templates')} items={[
       { key: 'catalog', label: '插件目录', children: <Panel><div className="stack">
         <div className="toolbar spread"><Segmented<Filter> value={mode} options={options} onChange={setMode} />

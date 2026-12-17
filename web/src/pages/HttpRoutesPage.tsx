@@ -1,5 +1,9 @@
-import { AppstoreOutlined, BarsOutlined, CopyOutlined, EditOutlined, EyeOutlined, FileTextOutlined, GlobalOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Collapse, Drawer, Input, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd';
+import { useListState } from '../components/useListState';
+import { MutationConfirmModal } from '../components/MutationConfirmModal';
+import type { ResourceChange } from '../components/MutationConfirmModal';
+import { SimulationDrawer } from './SimulatorPage';
+import { AppstoreOutlined, BarsOutlined, ExperimentOutlined, MoreOutlined, GlobalOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, Button, Collapse, Drawer, Dropdown, Input, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -15,7 +19,7 @@ import { formatDate, label, listOrSingle, num, str, strings } from '../utils/jso
 
 type View = 'host' | 'flat';
 type RouteStatus = 'all' | 'enabled' | 'disabled' | 'service' | 'drift';
-interface Filters { q: string; host?: string; service?: string; plugin?: string; view: View; groups?: string[] }
+interface Filters { q: string; status: RouteStatus; host?: string; service?: string; plugin?: string; view: View; groups?: string[] }
 interface Row { item: ResourceItem; effective: ResolvedRoute }
 const statusFilters: { key: RouteStatus; label: string; matches: (item: ResourceItem) => boolean }[] = [
   { key: 'all', label: '全部', matches: () => true },
@@ -28,21 +32,19 @@ export function HttpRoutesPage() {
   const { envId, env, canWrite } = useConsole();
   const [params] = useSearchParams();
   const serviceFilter = params.get('service');
-  const storage = 'apisix-http-route-filters:' + envId;
-  const [filters, setFilters] = useState<Filters>(() => {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(storage) ?? '{}') as Partial<Filters>;
-      return { q: '', view: 'host', ...saved, ...(serviceFilter ? { service: serviceFilter } : {}) };
-    } catch { return { q: '', view: 'host', service: serviceFilter ?? undefined }; }
-  });
-  const [statusKey, setStatusKey] = useState<RouteStatus>('all');
   const [quick, setQuick] = useState<string>();
+  const [simulation, setSimulation] = useState<ResourceItem>();
+  const [mutation, setMutation] = useState<ResourceChange>();
   const routes = useResources(envId, 'routes');
   const context = useRouteContext();
+  const { filters, setFilters, pagination } = useListState<Filters>('routes', { q: '', view: 'host', status: 'all' },
+    routes.isSuccess && !context.loading);
+  useEffect(() => {
+    if (serviceFilter && serviceFilter !== filters.service) setFilters({ ...filters, service: serviceFilter });
+  }, [serviceFilter, filters.service]);
   const items = useMemo(() => (routes.data?.items ?? []).map((item) => ({
     item, effective: resolveRouteInheritance(item.value, context.services, context.upstreams, context.configs, context.plugins),
   })), [routes.data, context.services, context.upstreams, context.configs, context.plugins]);
-  useEffect(() => { sessionStorage.setItem(storage, JSON.stringify(filters)); }, [filters, storage]);
   const activeService = serviceFilter || filters.service;
   const query = filters.q.trim().toLowerCase();
   const searched = items.filter(({ item, effective }) => {
@@ -52,7 +54,7 @@ export function HttpRoutesPage() {
       (!activeService || (activeService === 'unbound' ? !item.value.service_id : str(item.value.service_id) === activeService)) &&
       (!filters.plugin || effective.plugins.some((plugin) => plugin.name === filters.plugin));
   });
-  const status = statusFilters.find(({ key }) => key === statusKey) ?? statusFilters[0];
+  const status = statusFilters.find(({ key }) => key === filters.status) ?? statusFilters[0];
   const found = searched.filter(({ item }) => status.matches(item));
   const hosts = [...new Set(items.flatMap(({ effective }) => effective.hosts.value.length ? effective.hosts.value : ['*']))].sort();
   const plugins = [...new Set(items.flatMap(({ effective }) => effective.plugins.map((plugin) => plugin.name)))].sort();
@@ -65,11 +67,11 @@ export function HttpRoutesPage() {
   const allExpanded = [...groups.keys()].every((host) => expandedGroups.includes(host));
   const loading = routes.isLoading;
   const columns: ColumnsType<Row> = [
-    { title: '路由名称 / ID', width: 180, render: (_, { item }) => <><Link className="table-link" to={detailPath('routes', item.id)}>{label(item)}</Link>
+    { title: '路由名称 / ID', width: 160, render: (_, { item }) => <><Link className="table-link" to={detailPath('routes', item.id, envId)}>{label(item)}</Link>
       <small className="table-meta mono">{item.id}</small><Space size={4} wrap>
         {item.value.status === 0 ? <Tag>停用</Tag> : <Tag color="success">启用</Tag>}
         {item.external_drift && <Tag color="warning">漂移</Tag>}</Space></> },
-    { title: '匹配规则', width: 248, render: (_, { item, effective }) => <div className="route-rules">
+    { title: '匹配规则', width: 218, render: (_, { item, effective }) => <div className="route-rules">
       <RouteUris uris={listOrSingle(item.value, 'uris', 'uri')} />
       <small className="table-meta">{effective.hosts.value.join(' / ') || '*'}{effective.hosts.sourceType === 'inherited' && ' · Host 继承'}</small>
       <div className="method-list">{strings(item.value.methods).length ? strings(item.value.methods).map((method, index) =>
@@ -78,7 +80,8 @@ export function HttpRoutesPage() {
     { title: 'P', width: 48, render: (_, { item }) => <code>{num(item.value.priority)}</code> },
     { title: 'Service', width: 155, render: (_, { item, effective }) => item.value.service_id ?
       <ResourceLink type="services" id={str(item.value.service_id)}><span className="pill service-tag">Svc · {str(effective.svc?.name, str(item.value.service_id))}</span></ResourceLink> : '—' },
-    { title: 'Upstream', width: 160, render: (_, { effective }) => <Space wrap size={4}>
+    { title: 'Upstream', width: 160, render: (_, { item, effective }) =>
+      context.errors.length && item.value.service_id && !item.value.upstream_id && !item.value.upstream ? '未知' : <Space wrap size={4}>
       <SourceBadge source={effective.upstream.sourceType}>{effective.upstream.sourceType === 'inherited' ? '继承 Up' :
         effective.upstream.sourceType === 'overridden' ? '覆盖 Up' : effective.upstream.sourceType === 'none' ? '无上游' : 'Up'}</SourceBadge>
       {effective.upstream.id ? <ResourceLink type="upstreams" id={effective.upstream.id}>{str(effective.upstream.obj?.name, effective.upstream.id)}</ResourceLink> :
@@ -92,28 +95,36 @@ export function HttpRoutesPage() {
       {!effective.plugins.length && '—'}
     </Space> },
     { title: '最后操作人 / 时间', width: 168, render: (_, { item }) => <LastOperatorCell item={item} /> },
-    { title: '操作', width: canWrite ? 140 : 84, render: (_, { item }) => <div className="route-row-actions">
-      <Tooltip title="详情"><Link className="route-action" aria-label="详情" to={detailPath('routes', item.id)}><FileTextOutlined aria-hidden="true" /></Link></Tooltip>
-      <Tooltip title="速览"><Button className="route-action" type="text" aria-label="速览" icon={<EyeOutlined aria-hidden="true" />} onClick={() => setQuick(item.id)} /></Tooltip>
-      {canWrite && <>
-        <Tooltip title="编辑"><Link className="route-action" aria-label="编辑" to={editPath('routes', item.id)}><EditOutlined aria-hidden="true" /></Link></Tooltip>
-        <Tooltip title="克隆"><Link className="route-action" aria-label="克隆" to={editPath('routes', undefined, item.id)}><CopyOutlined aria-hidden="true" /></Link></Tooltip>
-      </>}
+    { title: '操作', fixed: 'right', width: canWrite ? 190 : 136, render: (_, { item }) => <div className="route-row-actions">
+      <Link to={detailPath('routes', item.id, envId)}>查看</Link>
+      <Button size="small" type="text" icon={<ExperimentOutlined aria-hidden="true" />} onClick={() => setSimulation(item)}>模拟</Button>
+      {canWrite && <Button size="small" type="text" danger={item.value.status !== 0}
+        onClick={() => setMutation({ type: 'routes', id: item.id, hash: item.hash, method: 'PUT',
+          value: { ...item.value, status: item.value.status === 0 ? 1 : 0 } })}>
+        {item.value.status === 0 ? '启用' : '停用'}</Button>}
+      <Dropdown trigger={['click']} menu={{ items: [
+        { key: 'preview', label: '速览', onClick: () => setQuick(item.id) },
+        ...(canWrite ? [
+          { key: 'edit', label: <Link to={editPath('routes', envId, item.id)}>编辑</Link> },
+          { key: 'clone', label: <Link to={editPath('routes', envId, undefined, item.id)}>克隆</Link> },
+        ] : []),
+        { key: 'history', label: <Link to={detailPath('routes', item.id, envId, { tab: 'versions' })}>版本历史</Link> },
+      ] }}><Button size="small" type="text" aria-label="更多" icon={<MoreOutlined aria-hidden="true" />} /></Dropdown>
     </div> },
   ];
-  function table(data: Row[], pagination: boolean) {
+  function table(data: Row[], group?: string) {
     return <Table<Row> size="small" rowKey={(row) => row.item.id} dataSource={data} columns={columns}
-      pagination={pagination ? { defaultPageSize: 20, showSizeChanger: true } : false} scroll={{ x: 1228 }} />;
+      pagination={!group || data.length > 20 ? pagination(group) : false} scroll={{ x: 1200 }} />;
   }
   return <>
-    <PageHeader title="HTTP 路由" description="按 Host 检索路由，并追踪关联 Service 与最终生效配置。" trail={[{ label: '路由管理' }, { label: 'HTTP 路由' }]}
+    <PageHeader title="HTTP 路由" trail={[{ label: '路由管理' }, { label: 'HTTP 路由' }]}
       actions={<><Button icon={<ReloadOutlined aria-hidden="true"  />} loading={routes.isFetching} onClick={() => { void routes.refetch(); void context.retry(); }}>刷新</Button>
-        {canWrite && <Link className="ant-btn ant-btn-primary" to={editPath('routes')}><PlusOutlined aria-hidden="true"  /> 新建路由</Link>}</>} />
+        {canWrite && <Link className="ant-btn ant-btn-primary" to={editPath('routes', envId)}><PlusOutlined aria-hidden="true"  /> 新建路由</Link>}</>} />
     <div className="stack">
       <Panel className="routes-filter-panel"><div className="stack">
         <div className="route-status-filters" role="group" aria-label="快捷状态筛选">
           {statusFilters.map(({ key, label, matches }) => <button key={key} type="button" className={`status-filter ${status.key === key ? 'selected' : ''}`}
-            aria-pressed={status.key === key} onClick={() => setStatusKey(key)}>
+            aria-pressed={status.key === key} onClick={() => setFilters({ ...filters, status: key })}>
             {label}<span className="count-badge mono">{loading || routes.error ? '—' : searched.filter(({ item }) => matches(item)).length}</span>
           </button>)}
         </div>
@@ -129,23 +140,25 @@ export function HttpRoutesPage() {
         <div className="toolbar spread">
           <span className="muted" role="status">{loading ? '正在读取路由…' : `${found.length} / ${routes.data?.total ?? items.length} 条`}</span>
           <div className="toolbar">
-            <Segmented<View> aria-label="路由列表视图" value={filters.view} onChange={(view) => setFilters({ ...filters, view })}
+            <Segmented<View> aria-label="路由列表视图" value={filters.view} onChange={(view) => setFilters({ ...filters, view }, true)}
               options={[{ label: '按 Host 分组', icon: <AppstoreOutlined aria-hidden="true" />, value: 'host' }, { label: '平铺', icon: <BarsOutlined aria-hidden="true" />, value: 'flat' }]} />
             {filters.view === 'host' && <Button disabled={loading || !groups.size}
-              onClick={() => setFilters({ ...filters, groups: allExpanded ? [] : [...groups.keys()] })}>{allExpanded && groups.size ? '折叠全部' : '展开全部'}</Button>}
+              onClick={() => setFilters({ ...filters, groups: allExpanded ? [] : [...groups.keys()] }, true)}>{allExpanded && groups.size ? '折叠全部' : '展开全部'}</Button>}
           </div>
         </div>
       </div></Panel>
-      {context.errors.length > 0 && <Alert type="warning" showIcon message="部分继承数据未读取成功"
+      {context.errors.length > 0 && <Alert type="warning" showIcon message="关联资源加载失败，继承状态未知"
         action={<Button size="small" onClick={() => void context.retry()}>重试</Button>} />}
       {routes.error ? <RequestError error={routes.error} retry={routes.refetch} /> : loading ? <Panel className="table-panel"><TableSkeleton columns={8} /></Panel> :
         !found.length ? <Panel><EmptyState description="没有匹配的 HTTP 路由" /></Panel> :
-          filters.view === 'flat' ? <Panel className="table-panel">{table(found, true)}</Panel> :
-            <Collapse className="host-groups" activeKey={expandedGroups} onChange={(keys) => setFilters({ ...filters, groups: keys })}
+          filters.view === 'flat' ? <Panel className="table-panel">{table(found)}</Panel> :
+            <Collapse className="host-groups" activeKey={expandedGroups} onChange={(keys) => setFilters({ ...filters, groups: keys }, true)}
               items={[...groups].map(([host, group]) => ({ key: host, label: <span className="host-group-label">
                 <GlobalOutlined aria-hidden="true" /><code>{host === '*' ? '* 任意 Host' : host}</code><span className="count-badge mono">{group.length} 条</span></span>,
-                children: table(group, group.length > 20) }))} />}
+                children: table(group, 'host:' + host) }))} />}
     </div>
+    {simulation && <SimulationDrawer item={simulation} onClose={() => setSimulation(undefined)} />}
+    <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} />
     <Drawer title={<Space wrap>路由速览<EnvironmentBadge env={env} /></Space>} width={530} open={Boolean(quick)} onClose={() => setQuick(undefined)}
       destroyOnHidden>{quick && <RouteQuick id={quick} context={context} />}</Drawer>
   </>;
@@ -196,7 +209,7 @@ function RouteQuick({ id, context }: { id: string; context: ReturnType<typeof us
       {' · '}<span className="mono">{formatDate(item.last_operated_at ?? item.value.update_time)}</span>
     </> : <span className="mono">{formatDate(item.value.update_time)}</span>}</div>
     <PluginChain plugins={effective.plugins} compact />
-    <Space wrap><Link className="ant-btn ant-btn-primary" to={detailPath('routes', id)}>打开完整详情</Link>
-      {canWrite && <Link to={editPath('routes', id)}>编辑路由</Link>}<Link to={historyPath('routes', id, envId)}>版本历史</Link></Space>
+    <Space wrap><Link className="ant-btn ant-btn-primary" to={detailPath('routes', id, envId)}>打开完整详情</Link>
+      {canWrite && <Link to={editPath('routes', envId, id)}>编辑路由</Link>}<Link to={historyPath('routes', id, envId)}>版本历史</Link></Space>
   </div>;
 }

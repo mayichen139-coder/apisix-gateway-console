@@ -22,6 +22,7 @@ type Source = 'none' | 'inherited' | 'overridden' | 'route';
 export type PluginSource = 'inherited' | 'overridden' | 'plugin_config' | 'route';
 export interface EffectivePlugin {
   name: string; priority: number; phases: string[]; sourceType: PluginSource; sourceLabel: string;
+  baseline?: { type: 'services' | 'plugin_configs'; id: string; name: string; config: Json };
   serviceCfg?: Json; pcCfg?: Json; routeCfg?: Json; effectiveCfg: Json;
   disabled: boolean; loaded?: boolean; isCustom: boolean;
 }
@@ -76,15 +77,20 @@ export function resolveRouteInheritance(
     const serviceCfg = Object.hasOwn(servicePlugins, name) ? servicePlugins[name] : undefined;
     const pcCfg = Object.hasOwn(configPlugins, name) ? configPlugins[name] : undefined;
     const routeCfg = Object.hasOwn(routePlugins, name) ? routePlugins[name] : undefined;
-    const effectiveCfg = routeCfg !== undefined ? routeCfg : pcCfg !== undefined ? pcCfg : serviceCfg;
+    const origin = pcCfg !== undefined ? pc : svc;
+    const config = pcCfg !== undefined ? pcCfg : serviceCfg;
+    const baseline: EffectivePlugin['baseline'] = config !== undefined && origin ? {
+      type: pcCfg !== undefined ? 'plugin_configs' : 'services', id: str(origin.id),
+      name: str(origin.name) || str(origin.id), config,
+    } : undefined;
+    const effectiveCfg = routeCfg !== undefined ? routeCfg : baseline?.config;
     if (effectiveCfg === undefined) return [];
-    const hasBaseline = pcCfg !== undefined || serviceCfg !== undefined;
-    const sourceType: PluginSource = routeCfg !== undefined ? hasBaseline ? 'overridden' : 'route' : pcCfg !== undefined ? 'plugin_config' : 'inherited';
+    const sourceType: PluginSource = routeCfg !== undefined ? baseline ? 'overridden' : 'route' : pcCfg !== undefined ? 'plugin_config' : 'inherited';
     const info = metadata?.find((plugin) => plugin.subsystem.toLowerCase() === 'http' && plugin.name === name);
     const defaults = httpDefaults.get(name);
     const meta = object(object(effectiveCfg)._meta);
     return [{
-      name, serviceCfg, pcCfg, routeCfg, effectiveCfg, sourceType,
+      name, serviceCfg, pcCfg, routeCfg, effectiveCfg, baseline, sourceType,
       sourceLabel: { inherited: '继承自 Service', overridden: pcCfg !== undefined ? 'Route 整块覆盖 Plugin Config' : 'Route 整块覆盖 Service',
         plugin_config: '来自 Plugin Config', route: 'Route 直挂' }[sourceType],
       priority: num(meta.priority, info?.priority ?? defaults?.priority ?? 0),

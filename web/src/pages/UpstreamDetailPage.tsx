@@ -2,7 +2,7 @@ import { DeleteOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Button, Space, Table, Tabs, Tag } from 'antd';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiError, useResource, useResources } from '../api';
+import { ApiError, useResource, useResources, withQuery } from '../api';
 import { Drift, EmptyState, EnvironmentBadge, JsonCode, LastOperatorCell, Metric, PageHeader, Panel, RequestError, ResourceId, ResourceLink, ResourcePageState, TabCount, TableSkeleton } from '../components/Common';
 import { MutationConfirmModal } from '../components/MutationConfirmModal';
 import { NodeWeights } from '../components/NodeWeights';
@@ -41,12 +41,12 @@ export function UpstreamDetailPage() {
       add({ type: 'routes', id: route.id, name: label(route), note: '经 Service 继承' });
   }
   return <>
-    <PageHeader title={label(item)} level={2} back={paths.upstreams}
-      trail={[{ label: '服务与上游' }, { label: '上游管理', to: paths.upstreams }, { label: label(item) }]}
+    <PageHeader title={label(item)} back={withQuery(paths.upstreams, { env: envId })}
+      trail={[{ label: '服务与上游' }, { label: '上游管理', to: withQuery(paths.upstreams, { env: envId }) }, { label: label(item) }]}
       description={<Space wrap><ResourceId id={id} /><Tag color="cyan">Upstream</Tag><EnvironmentBadge env={env} /></Space>}
       actions={<><Button icon={<ReloadOutlined aria-hidden="true"  />} onClick={() => { void query.refetch(); void routes.refetch(); void services.refetch(); }}>刷新</Button>
         {canWrite && <><Button danger icon={<DeleteOutlined aria-hidden="true"  />} onClick={() => setRemove(true)}>删除</Button>
-          <Link className="ant-btn ant-btn-primary" to={editPath('upstreams', id)}><EditOutlined aria-hidden="true"  /> 编辑</Link></>}</>} />
+          <Link className="ant-btn ant-btn-primary" to={editPath('upstreams', envId, id)}><EditOutlined aria-hidden="true"  /> 编辑</Link></>}</>} />
     <div className="stack">
       <Drift visible={item.external_drift} />
       <Panel className="hero"><div className="metrics-strip">
@@ -81,6 +81,6 @@ export function UpstreamDetailPage() {
       ]} />
     </div>
     <MutationConfirmModal change={remove ? { type: 'upstreams', id, value, method: 'DELETE', hash: item.hash } : undefined}
-      onClose={() => setRemove(false)} onDone={() => navigate(paths.upstreams)} />
+      onClose={() => setRemove(false)} onDone={() => navigate(withQuery(paths.upstreams, { env: envId }))} />
   </>;
 }

@@ -3,7 +3,7 @@ import { Alert, App, Button, Card, Empty, Result, Skeleton, Space, Tag, Tooltip 
 import { useId } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ApiError } from '../api';
+import { ApiError, withQuery } from '../api';
 import { BreadcrumbBar } from './BreadcrumbBar';
 import type { Crumb } from './BreadcrumbBar';
 import { useConsole } from '../context';
@@ -39,11 +39,11 @@ export function Brand() {
 export function EnvironmentBadge({ env }: { env?: Environment }) {
   return env ? <span className={'pill env-pill ' + env.env_type}><span className="status-dot" />{env.name}</span> : null;
 }
-export function PageHeader({ title, description, actions, trail, level = 1, back }: {
-  title: string; description?: ReactNode; actions?: ReactNode; trail?: Crumb[]; level?: 1 | 2 | 3; back?: string;
+export function PageHeader({ title, description, actions, trail, back }: {
+  title: string; description?: ReactNode; actions?: ReactNode; trail?: Crumb[]; back?: string;
 }) {
   return <>
-    <BreadcrumbBar level={level} trail={trail ?? [{ label: title }]} back={back} />
+    <BreadcrumbBar trail={trail ?? [{ label: title }]} back={back} />
     <div className="page-heading"><div><h1>{title}</h1>{description && <div className="muted">{description}</div>}</div>
       {actions && <Space wrap className="heading-actions">{actions}</Space>}</div>
   </>;
@@ -92,13 +92,13 @@ export function ResourcePageState({ type, id, editor = false, cloning = false, l
   type: 'routes' | 'services' | 'upstreams'; id: string; editor?: boolean; cloning?: boolean;
   loading?: boolean; error?: unknown; retry: () => unknown;
 }) {
-  const { env } = useConsole();
+  const { env, envId } = useConsole();
   const name = resourceNames[type];
-  const back = paths[type];
+  const back = withQuery(paths[type], { env: envId });
   const missing = error instanceof ApiError && error.status === 404;
   const title = editor ? `${cloning ? '克隆' : '编辑'} ${type === 'upstreams' ? '上游' : name}` : `${name}详情`;
   return <>
-    <PageHeader title={title} level={editor ? 3 : 2} back={loading ? back : undefined}
+    <PageHeader title={title} back={loading ? back : undefined}
       trail={[{ label: type === 'routes' ? '路由管理' : '服务与上游' }, { label: name, to: back }, { label: id },
         ...(editor ? [{ label: cloning ? '克隆' : '编辑' }] : [])]}
       description={<Space wrap>{id && <ResourceId id={id} />}<EnvironmentBadge env={env} /></Space>} />
@@ -158,7 +158,8 @@ export function JsonCode({ value, copy = false }: { value?: Json; copy?: boolean
   }}>复制</Button>}<pre className="code-block"><code>{content}</code></pre></div>;
 }
 export function ResourceLink({ type, id, children }: { type: ResourceType; id?: string; children?: ReactNode }) {
-  return id ? <Link to={detailPath(type, id)}>{children ?? id}</Link> : <span className="muted">—</span>;
+  const { envId } = useConsole();
+  return id ? <Link to={detailPath(type, id, envId)}>{children ?? id}</Link> : <span className="muted">—</span>;
 }
 export function References({ refs }: { refs?: Reference[] | null }) {
   return refs?.length ? <div className="ref-list">{refs.map((ref, index) => <div key={ref.type + ':' + ref.id + ':' + index}>
@@ -193,7 +194,7 @@ export function PluginChain({ plugins, compact = false, compare }: {
         <summary className="chain-row">{head}</summary>
         <div className="stack"><Space wrap>{(plugin.phases ?? []).map((phase) => <Tag key={phase}>{phase}</Tag>)}
           {compare && plugin.sourceType === 'overridden' && <Button className="warning-outline" size="small" onClick={() => compare(plugin)}>
-            {plugin.serviceCfg !== undefined ? '对比 Service Diff' : '对比 Plugin Config Diff'}</Button>}
+            对比基线</Button>}
         </Space><JsonCode value={plugin.effectiveCfg} /></div>
       </details>;
   })}</div>;

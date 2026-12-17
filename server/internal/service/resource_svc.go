@@ -644,7 +644,7 @@ func (s *Service) upsert(ctx context.Context, actor Actor, envID, kind, id strin
 	return s.apply(ctx, g, actor, envID, kind, id, action, summary, "", candidate, current)
 }
 
-func (s *Service) DeleteResource(ctx context.Context, actor Actor, envID, kind, id, summary string) (store.ResourceSnapshot, error) {
+func (s *Service) DeleteResource(ctx context.Context, actor Actor, envID, kind, id, summary, expectedHash string) (store.ResourceSnapshot, error) {
 	defer s.LockEnvironment(envID)()
 	defer s.lock(envID, kind, id)()
 	g, err := s.client(ctx, envID)
@@ -657,6 +657,9 @@ func (s *Service) DeleteResource(ctx context.Context, actor Actor, envID, kind, 
 	current, err := s.live(ctx, g, envID, kind, id)
 	if err != nil {
 		return store.ResourceSnapshot{}, err
+	}
+	if expectedHash != "" && (current == nil || expectedHash != crypto.NormalizedHash(current.Value)) {
+		return store.ResourceSnapshot{}, conflict("HASH_MISMATCH", "The live configuration changed. Revalidate the resource before deleting.")
 	}
 	if current == nil {
 		return store.ResourceSnapshot{}, apisix.ErrNotFound

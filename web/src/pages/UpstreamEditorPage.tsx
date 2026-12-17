@@ -2,7 +2,7 @@ import { DeleteOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import { Alert, Button, Input, InputNumber, Space, Tag } from 'antd';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useResource, useResources } from '../api';
+import { useResource, useResources, withQuery } from '../api';
 import { CheckResult, Drift, EditorActions, EnvironmentBadge, PageHeader, Panel, ResourcePageState, StepTitle, ValidationPill } from '../components/Common';
 import { ChoiceField, Field, JsonField, NumberField, TextField } from '../components/EditorFields';
 import { JsonEditor } from '../components/JsonEditor';
@@ -38,7 +38,7 @@ function Editor({ item: live }: { item?: ResourceItem }) {
   const [tried, setTried] = useState(false);
   const doc = draft.doc;
   const id = draft.id.trim() || str(doc.id).trim();
-  const back = item ? detailPath('upstreams', item.id) : paths.upstreams;
+  const back = item ? detailPath('upstreams', item.id, envId) : withQuery(paths.upstreams, { env: envId });
   const issues = [
     ...(!id ? ['请输入 Upstream ID。'] : []),
     ...(!item && candidates.data?.items?.some((entry) => entry.id === id) ? ['Upstream ID 已存在。'] : []),
@@ -56,8 +56,8 @@ function Editor({ item: live }: { item?: ResourceItem }) {
     return <JsonField label={title} value={doc[key]} onChange={(value) => draft.set(key, value)} onInvalid={(value) => draft.markInvalid(key, value)} />;
   }
   return <>
-    <PageHeader title={item ? '编辑 ' + label(item) : '新建上游'} level={3} back={back}
-      trail={[{ label: '服务与上游' }, { label: '上游管理', to: paths.upstreams }, ...(item ? [{ label: label(item), to: back }] : []),
+    <PageHeader title={item ? '编辑 ' + label(item) : '新建上游'} back={back}
+      trail={[{ label: '服务与上游' }, { label: '上游管理', to: withQuery(paths.upstreams, { env: envId }) }, ...(item ? [{ label: label(item), to: back }] : []),
         { label: item ? '编辑' : '新建' }]} description={<EnvironmentBadge env={env} />} actions={<DraftMode draft={draft} />} />
     <div className="editor-layout">
       <div className="stack"><Drift visible={item?.external_drift} /><DraftErrors draft={draft} />
@@ -118,7 +118,7 @@ function Editor({ item: live }: { item?: ResourceItem }) {
       <Button type="primary" icon={<SaveOutlined aria-hidden="true"  />} onClick={save} disabled={Boolean(draft.parseError || draft.invalidFields.length)}>Dry-Run 校验并保存</Button>
     </EditorActions>
     <MutationConfirmModal change={confirmation} onClose={() => setConfirmation(undefined)}
-      onDone={() => { draft.clearDirty(); navigate(detailPath('upstreams', id), { replace: true }); }} />
+      onDone={() => { draft.clearDirty(); navigate(detailPath('upstreams', id, envId), { replace: true }); }} />
   </>;
 }
 function NodesEditor({ value, onChange }: { value?: Json; onChange: (value?: Json) => void }) {

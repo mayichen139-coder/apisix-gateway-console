@@ -18,7 +18,7 @@ export function AuditLogsPage() {
   const query = useApi<Items<OperationLog>>(withQuery(envPath(envId) + '/logs', { q, action }), Boolean(envId));
   const list = query.data?.items ?? [];
   return <>
-    <PageHeader title="操作记录" description="查询控制台变更、执行结果及其关联版本。" trail={[{ label: '配置历史与回滚' }, { label: '操作记录' }]}
+    <PageHeader title="操作记录" trail={[{ label: '配置历史与回滚' }, { label: '操作记录' }]}
       actions={<Button icon={<DownloadOutlined aria-hidden="true"  />} disabled={!list.length} onClick={() => download(`apisix-${envId}-audit.json`, { items: list })}>下载 JSON</Button>} />
     <Panel><div className="stack">
       <div className="toolbar spread"><Space wrap>
