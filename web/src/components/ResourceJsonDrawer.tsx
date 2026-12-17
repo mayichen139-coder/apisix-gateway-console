@@ -7,13 +7,14 @@ import { canOpenPage, historyPath, paths } from '../navigation';
 import type { Items, JsonObject, NativeType, ResourceItem, ResourceType } from '../types';
 import { resourceNames } from '../types';
 import { formatDate, label, listOrSingle, object, str } from '../utils/json';
-import { Busy, Drift, EnvironmentBadge, JsonCode, References, RequestError, ResourceLink } from './Common';
-import { ChoiceField, Field, NumberField, TagsField, TextField, ToggleField } from './EditorFields';
+import { Busy, Drift, EnvironmentBadge, References, RequestError, ResourceLink } from './Common';
+import { ChoiceField, CopyButton, Field, NumberField, ReadOnlyProvider, TagsField, TextField, ToggleField, useReadOnly } from './EditorFields';
 import { JsonEditor } from './JsonEditor';
 import { MutationConfirmModal } from './MutationConfirmModal';
 import type { ResourceChange } from './MutationConfirmModal';
 import { useResourceSchema } from './PluginOrchestration';
 import { useResourceDraft } from './ResourceDraft';
+import { useWorkbenchLock } from './WorkbenchLock';
 
 import type { ResourceDraft } from './ResourceDraft';
 
@@ -81,28 +82,21 @@ export function ResourceJsonDrawer({ type, onClose }: { type: NativeType; onClos
   </Drawer>;
 }
 
-function Summary({ type, item }: { type: ResourceType; item: ResourceItem }) {
-  const v = item.value;
-  const plugins = Object.entries(object(v.plugins)).filter(([, cfg]) => object(object(cfg)._meta).disable !== true);
+function ResourceBadges({ type, id, doc }: { type: ResourceType; id: string; doc: JsonObject }) {
+  const active = Object.entries(object(doc.plugins)).filter(([, cfg]) => object(object(cfg)._meta).disable !== true);
   return <>
     {type === 'global_rules' && <Alert showIcon type="warning" message="全局规则影响所有匹配请求" />}
     {type === 'plugin_metadata' && <Alert showIcon type="warning" message="影响同名插件的所有实例" />}
-    <dl className="route-facts">
-      <dt>ID</dt><dd><code>{item.id}</code></dd>
-      {type === 'ssls' && <>
-        <dt>SNI</dt><dd>{listOrSingle(v, 'snis', 'sni').join('、') || '—'}</dd>
-        <dt>有效期</dt><dd>{formatDate(v.validity_start ?? v.not_before)} 至 {formatDate(v.validity_end ?? v.not_after)}</dd>
-      </>}
-      {type === 'stream_routes' && <><dt>监听端口</dt><dd>{str(v.server_port, '任意')}</dd>
-        <dt>上游</dt><dd>{v.upstream_id ? <ResourceLink type="upstreams" id={str(v.upstream_id)} /> : v.upstream ? '内嵌上游' : '—'}</dd></>}
-      {type === 'secrets' && <><dt>提供方</dt><dd>{item.id.split('/')[0]}</dd></>}
-      {type === 'protos' && <><dt>Proto 定义</dt><dd>{str(v.content).match(/(?:service|message)\s+\w+/g)?.join('、') || '—'}</dd></>}
-      {type === 'plugin_metadata' && <><dt>配置项</dt><dd>{Object.keys(v).join('、')}</dd></>}
-      {v.group_id != null && <><dt>消费者分组</dt><dd><ResourceLink type="consumer_groups" id={str(v.group_id)} /></dd></>}
+    <div className="toolbar resource-badges">
+      <Tag className="mono">ID · {id}</Tag>
+      {type === 'ssls' && <Tag>有效期 {formatDate(doc.validity_start ?? doc.not_before)} 至 {formatDate(doc.validity_end ?? doc.not_after)}</Tag>}
+      {type === 'stream_routes' && <Tag>端口 {str(doc.server_port, '任意')}{doc.upstream ? ' · 内嵌上游' : ''}</Tag>}
+      {type === 'secrets' && <Tag>提供方 {id.split('/')[0]}</Tag>}
+      {type === 'protos' && <Tag>{str(doc.content).match(/(?:service|message)\s+\w+/g)?.join('、') || '暂无定义'}</Tag>}
+      {type === 'plugin_metadata' && <Tag>配置项 {Object.keys(doc).join('、') || '—'}</Tag>}
       {['credentials', 'consumers', 'consumer_groups', 'plugin_configs', 'global_rules', 'stream_routes'].includes(type) &&
-        <><dt>生效插件</dt><dd>{plugins.length ? plugins.map(([name]) => <Tag key={name}>{name}</Tag>) : '—'}</dd></>}
-      {(item.references || type === 'credentials') && <><dt>引用关系</dt><dd><References refs={item.references} /></dd></>}
-    </dl>
+        <Tag color="blue">生效插件 {active.length} {active.map(([name]) => name).join('、')}</Tag>}
+    </div>
   </>;
 }
 
@@ -111,6 +105,7 @@ const formKinds = new Set<ResourceType>(['stream_routes', 'ssls', 'consumers']);
 function NativeFields({ type, draft, existing, openJson }: {
   type: ResourceType; draft: ResourceDraft; existing: boolean; openJson: () => void;
 }) {
+  const readOnly = useReadOnly();
   const { envId, user } = useConsole();
   const upstreams = type === 'stream_routes';
   const pickerType = upstreams ? 'upstreams' : 'consumer_groups';
@@ -126,7 +121,7 @@ function NativeFields({ type, draft, existing, openJson }: {
     }} />
     <ToggleField label="启用 status" value={doc.status !== 0} onChange={enabled => set('status', enabled ? 1 : 0)} />
     {(['cert', 'key'] as const).map(field => <Field key={field} label={field === 'cert' ? '证书 cert' : '私钥 key'}>
-      {id => <Input.TextArea id={id} className="mono" rows={6} value={str(doc[field])}
+      {id => <Input.TextArea id={id} readOnly={readOnly} className="mono" rows={6} value={str(doc[field])}
         spellCheck={false} onChange={event => set(field, event.target.value)} />}
     </Field>)}
   </>;
@@ -138,16 +133,13 @@ function NativeFields({ type, draft, existing, openJson }: {
       <TextField label="来源地址 remote_addr" value={doc.remote_addr} onChange={value => set('remote_addr', value)} />
       <TextField label="SNI sni" value={doc.sni} onChange={value => set('sni', value)} />
     </> : <Field label="消费者用户名 username">{id => <Input id={id} value={str(doc.username)}
-      readOnly={existing} onChange={event => set('username', event.target.value)} />}</Field>}
+      readOnly={existing || readOnly} onChange={event => set('username', event.target.value)} />}</Field>}
     <ChoiceField label={upstreams ? '上游 upstream_id' : '消费者分组 group_id'} value={doc[pickerField]}
+      labelExtra={str(doc[pickerField]) && <ResourceLink type={pickerType} id={str(doc[pickerField])}>查看 {upstreams ? 'Upstream' : '分组'} ↗</ResourceLink>}
       options={options} placeholder={picker.isFetching ? '正在加载…' : '选择资源'} onChange={value => set(pickerField, value)} />
     {picker.error && <RequestError error={picker.error} retry={picker.refetch} />}
     {desc}
-    {type === 'consumers' && <Space size={4} wrap>
-      <span className="muted">关联插件</span>
-      {Object.keys(object(doc.plugins)).map(name => <Tag key={name}>{name}</Tag>)}
-      <Button size="small" type="link" onClick={openJson}>在 JSON 中配置插件</Button>
-    </Space>}
+    {type === 'consumers' && <div><Button size="small" type="link" onClick={openJson}>插件 JSON</Button></div>}
   </>;
 }
 
@@ -156,19 +148,17 @@ function ResourceJsonForm({ type, live, username, failed, onSaved, onClose, chil
   onClose: () => void; children: React.ReactNode;
 }) {
   const { canWrite, envId } = useConsole();
-  const [params] = useSearchParams();
-  const [editing, setEditing] = useState(!live || canWrite && params.has('edit'));
   const supportsForm = formKinds.has(type);
   const [mode, setMode] = useState<'form' | 'json'>(supportsForm ? 'form' : 'json');
   const creds = type === 'credentials';
-  const references = useResource(envId, creds ? 'consumers' : type, live?.id ?? '', !editing && !creds, true);
+  const references = useResource(envId, creds ? 'consumers' : type, live?.id ?? '', !!live && !creds, true);
   const [base, setBase] = useState(live);
   const [mutation, setMutation] = useState<ResourceChange>();
   const [error, setError] = useState('');
   const schema = useResourceSchema(type);
   const draft = useResourceDraft(base?.value ?? starter[type] ?? {}, base?.id ?? '');
+  const { readOnly, lockButton } = useWorkbenchLock(!live, draft);
   const key = type === 'consumers' ? 'username' : 'id';
-  const credential = creds;
   useEffect(() => {
     if (!draft.dirty && !mutation && live && base?.hash !== live.hash) {
       setBase(live);
@@ -176,7 +166,7 @@ function ResourceJsonForm({ type, live, username, failed, onSaved, onClose, chil
     }
   }, [live, base, draft.dirty, mutation]);
   function submit() {
-    if (!canWrite || failed || draft.parseError) return;
+    if (readOnly || failed || draft.parseError) return;
     const value = { ...draft.doc };
     const target = draft.id.trim() || str(value[key]).trim();
     if (!target) return setError('请输入' + (type === 'consumers' ? '消费者用户名' : '资源 ID'));
@@ -188,43 +178,53 @@ function ResourceJsonForm({ type, live, username, failed, onSaved, onClose, chil
   return <div className="stack">
     {live && <div className="toolbar spread"><strong>{label(live)}</strong>
       <Space wrap>
-        <Link to={historyPath(type, credential ? username + '/' + live.id : live.id, envId)}>历史</Link>
-        {canWrite && <Button onClick={() => setEditing(!editing)}>{editing ? '查看摘要' : '编辑配置'}</Button>}
-        {canWrite && !editing && <Button danger disabled={draft.dirty || failed}
+        <Link to={historyPath(type, creds ? username + '/' + live.id : live.id, envId)}>历史</Link>
+        <CopyButton label="复制配置 JSON" text={draft.text} />
+        {lockButton}
+        {canWrite && <Button danger disabled={draft.dirty || failed}
           onClick={() => setMutation({ type, username, id: live.id, method: 'DELETE', value: live.value, hash: live.hash })}>删除</Button>}
       </Space></div>}
     <Drift visible={live?.external_drift} />
     {failed && <Alert showIcon type="error" message="线上配置读取失败" />}
     {draft.dirty && <Tag color="orange">未保存草稿</Tag>}
-    {credential && <strong>Consumer · {username}</strong>}
-    {live && !editing ? <>
-      {references.error && <RequestError error={references.error} retry={references.refetch} />}
-      {!credential && references.isLoading && <span className="muted">正在加载引用…</span>}
-      <Summary type={type} item={{ ...live, references: references.data?.references }} />{children}
-      <JsonCode copy value={live.value} />
-    </> : <>
-      {!live && type !== 'consumers' && <TextField label={type === 'secrets' ? '资源 ID（例如 vault/my-secret）' : '资源 ID'}
-        value={draft.id} onChange={v => draft.setId(v ?? '')} placeholder={str(draft.doc[key])} />}
-      {supportsForm && <div className="toolbar">
-        <Segmented aria-label="配置编辑模式" value={mode} options={[
-          { label: '表单', value: 'form', disabled: !!draft.parseError },
-          { label: 'JSON', value: 'json' },
-        ]} onChange={value => { if (value === 'json' || value === 'form' && !draft.parseError) setMode(value); }} />
-        {draft.parseError && <span className="muted">修正 JSON 后可切回表单</span>}
-      </div>}
-      {mode === 'form' ? <NativeFields type={type} draft={draft} existing={!!live} openJson={() => setMode('json')} /> :
-        <JsonEditor value={draft.text} label={resourceNames[type] + ' JSON 配置'} schema={schema.data} onChange={canWrite ? draft.updateText : undefined} />}
-      {(draft.parseError || error) && <Alert type="error" showIcon message={draft.parseError || error} />}
-      <Space wrap><Button onClick={onClose}>取消</Button>
-        <Button type="primary" onClick={submit} disabled={!canWrite || failed || !!draft.parseError}>
-          {credential ? '预览并保存凭证' : 'Dry-Run 校验并保存'}</Button></Space>
-    </>}
-    <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} onDone={({ item, deleted }) => {
+    {creds && <strong>Consumer · {username}</strong>}
+    {live && <ResourceBadges type={type} id={live.id} doc={draft.doc} />}
+    <ReadOnlyProvider readOnly={readOnly}>
+      <div className="stack">
+        {!live && type !== 'consumers' && <TextField label={type === 'secrets' ? '资源 ID（例如 vault/my-secret）' : '资源 ID'}
+          value={draft.id} onChange={v => draft.setId(v ?? '')} placeholder={str(draft.doc[key])} />}
+        {supportsForm && <div className="toolbar">
+          <Segmented aria-label="配置编辑模式" value={mode} options={[
+            { label: '表单', value: 'form', disabled: !!draft.parseError },
+            { label: 'JSON', value: 'json' },
+          ]} onChange={value => { if (value === 'json' || value === 'form' && !draft.parseError) setMode(value); }} />
+          {draft.parseError && <span className="muted">修正 JSON 后可切回表单</span>}
+        </div>}
+        {mode === 'form' ? <NativeFields type={type} draft={draft} existing={!!live} openJson={() => setMode('json')} /> :
+          <JsonEditor value={draft.text} label={resourceNames[type] + ' JSON 配置'} schema={schema.data} onChange={draft.updateText} />}
+        {(draft.parseError || error) && <Alert type="error" showIcon message={draft.parseError || error} />}
+      </div>
+    </ReadOnlyProvider>
+    {!readOnly && (!live || draft.dirty) && <Space wrap>
+      {live ? <Button onClick={() => { draft.reset(); setError(''); }}>放弃修改</Button> : <Button onClick={onClose}>取消</Button>}
+      <Button type="primary" onClick={submit} disabled={failed || !!draft.parseError}>
+        {creds ? '预览并保存凭证' : 'Dry-Run 校验并保存'}</Button>
+    </Space>}
+    {references.error && <RequestError error={references.error} retry={references.refetch} />}
+    {live && !creds && references.isLoading && <span className="muted">正在加载引用…</span>}
+    {live && references.data?.references && <div className="stack"><strong>引用关系</strong>
+      <References refs={references.data.references} /></div>}
+    {children}
+    <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} onRebase={latest => {
+      if (type === 'credentials') return;
+      queryClient.setQueryData([resourceReadPath(envId, type, latest.id)], latest);
+      setBase(latest);
+      if (mutation) setMutation({ ...mutation, hash: latest.hash });
+    }} onDone={({ item, deleted }) => {
       if (deleted) { onSaved(); return; }
       if (!item) return;
       setBase(item);
       draft.reset(item.value, item.id);
-      setEditing(false);
       onSaved(item);
     }} />
   </div>;

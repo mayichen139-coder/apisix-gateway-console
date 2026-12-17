@@ -11,12 +11,13 @@ import type { JsonObject, ResourceItem } from '../types';
 import { resourceNames } from '../types';
 import { fieldChanges } from '../utils/changes';
 import type { ParentType } from '../utils/impact';
-import { change, formatDate, label, pretty, str } from '../utils/json';
+import { change, displayLogin, formatDate, label, pretty, str } from '../utils/json';
 import { forwardIssues } from '../utils/routeMatch';
 import { upstreamIssues } from '../utils/upstream';
 import { Drift, EnvironmentBadge, PageHeader, Panel, RequestError, ResourceId, ResourcePageState } from './Common';
 import { DraftIssues, focusField, issueSection } from './DraftIssues';
-import { KeyValueBuilder, TextField } from './EditorFields';
+import { useWorkbenchLock } from './WorkbenchLock';
+import { KeyValueBuilder, ReadOnlyProvider, TextField } from './EditorFields';
 import { JsonEditor } from './JsonEditor';
 import { MutationConfirmModal } from './MutationConfirmModal';
 import type { ResourceChange } from './MutationConfirmModal';
@@ -26,11 +27,11 @@ import type { ResourceDraft } from './ResourceDraft';
 import { RouteImpact } from './RouteImpact';
 
 export interface SectionProps {
-  draft: ResourceDraft; editing: string[]; toggle: (key: string, open: boolean) => void;
-  panel: (key: string, title: string, children: ReactNode) => ReactNode;
+  draft: ResourceDraft;
+  panel: (title: string, children: ReactNode) => ReactNode;
   upstreams: ResourceItem[];
 }
-interface Props { type: ParentType; sections: string[]; render: (props: SectionProps) => ReactNode }
+interface Props { type: ParentType; render: (props: SectionProps) => ReactNode }
 
 export function ResourceWorkbench(props: Props) {
   const { id = '' } = useParams();
@@ -51,11 +52,11 @@ function seed(type: ParentType, creating: boolean, source?: ResourceItem): JsonO
   return { ...copy, name: label(source) + '-copy' };
 }
 
-function Workspace({ type, sections, render, creating, live, error, reload }: Props & {
+function Workspace({ type, render, creating, live, error, reload }: Props & {
   creating: boolean; live?: ResourceItem; error: unknown; reload: () => unknown;
 }) {
   const { env, envId, canWrite } = useConsole();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const service = type === 'services';
   const noun = service ? '服务' : '上游';
@@ -64,8 +65,7 @@ function Workspace({ type, sections, render, creating, live, error, reload }: Pr
   const draft = useResourceDraft(initial, creating ? '' : base?.id ?? '');
   const { doc } = draft;
   const id = draft.id.trim() || str(doc.id).trim();
-  const [openSections, setEditing] = useState(canWrite && (creating || params.has('edit')) ? sections : []);
-  const editing = canWrite ? openSections : [];
+  const { readOnly, lockButton, selectTab } = useWorkbenchLock(creating, draft);
   const [mutation, setMutation] = useState<ResourceChange>();
   const [tried, setTried] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -98,24 +98,9 @@ function Workspace({ type, sections, render, creating, live, error, reload }: Pr
   useEffect(() => {
     if (stale && live && !draft.dirty && !mutation) reset(live);
   }, [stale, live, draft.dirty, mutation]);
-  function select(key: string) {
-    if (invalid) return;
-    const next = new URLSearchParams(params);
-    next.set('env', envId);
-    next.set('tab', key);
-    setParams(next, { replace: true });
-  }
-  function toggle(key: string, open: boolean) {
-    setEditing(old => open ? [...new Set([...old, key])] : old.filter(k => k !== key));
-  }
   function locate(path: string) {
     if (path.startsWith('plugins.')) draft.setFocusPlugin({ name: path.split('.')[1] });
-    let key = issueSection(path);
-    if (service && key === 'match') key = 'forward';
-    if (!service && key === 'forward') key = 'advanced';
-    if (!service && (path === 'type' || path === 'scheme')) key = 'nodes';
-    select(key === 'json' ? 'json' : 'config');
-    if (key !== 'json') toggle(key, true);
+    selectTab(issueSection(path) === 'json' ? 'json' : 'config', true);
     focusField(path);
   }
   function submit() {
@@ -123,12 +108,8 @@ function Workspace({ type, sections, render, creating, live, error, reload }: Pr
     if (invalid || issues.length || error || !canWrite) return;
     setMutation({ type, id, value: doc, method: 'PUT', hash: creating ? undefined : base?.hash, create: creating });
   }
-  function panel(key: string, title: string, body: ReactNode) {
-    const open = editing.includes(key);
-    return <section aria-label={title}><Panel title={title} extra={canWrite &&
-      <Button size="small" disabled={open && !!draft.invalidFields.length} onClick={() => toggle(key, !open)}>{open ? '预览' : '编辑'}</Button>}>
-      {body}
-    </Panel></section>;
+  function panel(title: string, body: ReactNode) {
+    return <section aria-label={title}><Panel title={title}>{body}</Panel></section>;
   }
   const idField = creating && <TextField path="id" label={noun + ' ID'} value={draft.id} placeholder={str(doc.id)} onChange={v => draft.setId(v ?? '')} />;
   return <>
@@ -138,10 +119,10 @@ function Workspace({ type, sections, render, creating, live, error, reload }: Pr
         {!service && <><Tag>{str(doc.scheme, 'http')}</Tag><Tag color="blue">{str(doc.type, 'roundrobin')}</Tag></>}
         <EnvironmentBadge env={env} />
         {live && <span className="route-operator">{creating ? '来源 · ' + label(live) :
-          (live.last_operator_name || live.last_operator_id || '—') + ' · ' + formatDate(live.last_operated_at ?? live.value.update_time)}</span>}
+          (displayLogin(live.last_operator_name || live.last_operator_id) || '—') + ' · ' + formatDate(live.last_operated_at ?? live.value.update_time)}</span>}
       </Space>}
       actions={<>
-        {canWrite && <Button type="primary" disabled={invalid} onClick={() => { select('config'); setEditing(sections); }}>编辑全部</Button>}
+        {lockButton}
         {!creating && base && <Dropdown trigger={['click']} menu={{ items: [
           { key: 'reload', label: '刷新', onClick: () => { void reload(); if (service) void upstreams.refetch(); } },
           ...(canWrite ? [
@@ -158,19 +139,17 @@ function Workspace({ type, sections, render, creating, live, error, reload }: Pr
       {!creating && <Drift visible={live?.external_drift} />}
       {stale && <Alert type="warning" showIcon message="线上版本已变化，已保留本地草稿"
         action={<Button disabled={invalid || !!error} onClick={submit}>审查冲突</Button>} />}
-      <Tabs activeKey={tab} onChange={select} items={[
+      <ReadOnlyProvider readOnly={readOnly}>
+      <Tabs activeKey={tab} onChange={selectTab} items={[
         { key: 'config', label: '配置', disabled: !!draft.parseError, children: tab === 'config' &&
           <div key={revision} className="stack route-sections">
-            {panel('basic', '基本信息', editing.includes('basic') ? <div className="stack">
+            {panel('基本信息', <div className="stack">
               {idField}
               <TextField path="name" label="名称 name" value={doc.name} onChange={v => draft.set('name', v)} />
               <TextField path="desc" label="描述 desc" value={doc.desc} multiline onChange={v => draft.set('desc', v)} />
               <KeyValueBuilder value={doc.labels} onInvalid={v => draft.markInvalid('labels', v)} onChange={v => draft.set('labels', v)} />
-            </div> : <dl className="route-facts">
-              <dt>名称</dt><dd>{str(doc.name) || '—'}</dd><dt>描述</dt><dd>{str(doc.desc) || '—'}</dd>
-              {doc.labels != null && <><dt>标签</dt><dd><code>{JSON.stringify(doc.labels)}</code></dd></>}
-            </dl>)}
-            {render({ draft, editing, toggle, panel, upstreams: upstreams.data?.items ?? [] })}
+            </div>)}
+            {render({ draft, panel, upstreams: upstreams.data?.items ?? [] })}
           </div> },
         ...(!creating ? [
           { key: 'refs', label: service ? '关联路由与覆盖' : '引用关系', disabled: invalid, children: tab === 'refs' &&
@@ -185,9 +164,10 @@ function Workspace({ type, sections, render, creating, live, error, reload }: Pr
           {idField}
           {draft.parseError && <Alert type="error" message={draft.parseError}
             action={<Button size="small" onClick={() => draft.updateText(pretty(doc))}>撤销无效修改</Button>} />}
-          <JsonEditor label={noun + ' JSON'} height="min(67vh, 750px)" value={draft.text} schema={schema.data} onChange={canWrite ? draft.updateText : undefined} />
+          <JsonEditor label={noun + ' JSON'} height="min(67vh, 750px)" value={draft.text} schema={schema.data} onChange={draft.updateText} />
         </div></Panel> },
       ]} />
+      </ReadOnlyProvider>
     </div>
     {canWrite && (creating || draft.dirty) ? <div className="editor-actions">
       <EnvironmentBadge env={env} /><strong>{fieldChanges(initial, doc).length + Number(creating && !!draft.id)} 项改动</strong>

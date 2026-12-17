@@ -10,8 +10,9 @@ import { MutationConfirmModal } from '../components/MutationConfirmModal';
 import type { ResourceChange } from '../components/MutationConfirmModal';
 import { useResourceSchema } from '../components/PluginOrchestration';
 import { useResourceDraft } from '../components/ResourceDraft';
-import { RouteId, RouteSections, sections } from '../components/RouteSections';
-import type { Section } from '../components/RouteSections';
+import { RouteId, RouteSections } from '../components/RouteSections';
+import { ReadOnlyProvider } from '../components/EditorFields';
+import { useWorkbenchLock } from '../components/WorkbenchLock';
 import { ServicePluginDiffModal } from '../components/ServicePluginDiffModal';
 import { useConsole, useRouteContext } from '../context';
 import { detailPath, editPath, paths } from '../navigation';
@@ -19,7 +20,7 @@ import type { Json, JsonObject, ResourceItem } from '../types';
 import { fieldChanges } from '../utils/changes';
 import { resolveRouteInheritance } from '../utils/inheritance';
 import type { EffectivePlugin, ResolvedRoute } from '../utils/inheritance';
-import { change, formatDate, label, pretty, str } from '../utils/json';
+import { change, displayLogin, formatDate, label, pretty, str } from '../utils/json';
 import { localRouteIssues, routeConflicts } from '../utils/routeMatch';
 import { SimulationDrawer } from './SimulatorPage';
 import { SnapshotHistory } from './SnapshotsPage';
@@ -57,7 +58,7 @@ function Workspace({ live, creating, failed, reload }: {
   live?: ResourceItem; creating: boolean; failed: boolean; reload: () => unknown;
 }) {
   const { env, envId, canWrite } = useConsole();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const context = useRouteContext();
   const routes = useResources(envId, 'routes');
@@ -75,14 +76,14 @@ function Workspace({ live, creating, failed, reload }: {
   const [tried, setTried] = useState(false);
   const focus = params.get('plugin') || undefined;
   const section = focus ? 'plugins' : params.get('section');
-  const state = useLocation().state as { createdRoute: string; editing: Section[]; y: number } | null;
+  const state = useLocation().state as { createdRoute: string; y: number } | null;
   const [restored] = useState(() => !creating && state?.createdRoute === live?.id ? state : undefined);
   useEffect(() => {
     if (!restored) return;
     const frame = requestAnimationFrame(() => window.scrollTo(0, restored.y));
     return () => cancelAnimationFrame(frame);
   }, [restored]);
-  const [editing, setEditing] = useState<Section[]>(() => canWrite && (creating || params.has('edit')) ? restored?.editing ?? sections : []);
+  const { readOnly, lockButton, selectTab } = useWorkbenchLock(creating, draft);
   const effective = useMemo(() => resolveRouteInheritance(doc, context.services, context.upstreams, context.configs, context.plugins),
     [doc, context.services, context.upstreams, context.configs, context.plugins]);
   const linked = !creating || Boolean(doc.service_id || doc.plugin_config_id);
@@ -135,24 +136,9 @@ function Workspace({ live, creating, failed, reload }: {
   ];
   const back = withQuery(paths.routes, { env: envId });
   const title = creating ? live ? '克隆 HTTP 路由' : '新建 HTTP 路由' : str(doc.name) || id;
-  function selectTab(key: string) {
-    if (invalid) return;
-    const next = new URLSearchParams(params);
-    next.set('tab', key);
-    next.set('env', envId);
-    setParams(next, { replace: true });
-  }
-  function toggle(key: Section, open: boolean) {
-    setEditing(old => open ? [...new Set([...old, key])] : old.filter(entry => entry !== key));
-  }
   function locate(path: string) {
     if (path.startsWith('plugins.')) draft.setFocusPlugin({ name: path.split('.')[1] });
-    const target = issueSection(path);
-    if (target === 'json') selectTab('json');
-    else {
-      selectTab('config');
-      toggle(target as Section, true);
-    }
+    selectTab(issueSection(path) === 'json' ? 'json' : 'config', true);
     focusField(path);
   }
   function submit() {
@@ -171,12 +157,12 @@ function Workspace({ live, creating, failed, reload }: {
         <Tag color={doc.status === 0 ? 'default' : 'green'}>{doc.status === 0 ? '停用' : '启用'}</Tag>
         <EnvironmentBadge env={env} />
         {live && (creating ? <span>来源 · {label(live)}</span> : <span className="route-operator">
-          {live.last_operator_name || live.last_operator_id || '—'} · {formatDate(live.last_operated_at ?? live.value.update_time)}
+          {displayLogin(live.last_operator_name || live.last_operator_id) || '—'} · {formatDate(live.last_operated_at ?? live.value.update_time)}
         </span>)}
       </Space>}
       actions={<>
         <Button icon={<ExperimentOutlined aria-hidden="true" />} disabled={invalid} onClick={() => setSimulate(true)}>模拟</Button>
-        {canWrite && <Button type="primary" disabled={invalid} onClick={() => { selectTab('config'); setEditing(sections); }}>编辑全部</Button>}
+        {lockButton}
         {!creating && base && <Dropdown trigger={['click']} menu={{ items: [
           { key: 'reload', label: '刷新', onClick: () => { void reload(); void context.retry(); void routes.refetch(); } },
           ...(canWrite ? [
@@ -201,10 +187,11 @@ function Workspace({ live, creating, failed, reload }: {
         action={<Button size="small" disabled={invalid} onClick={() => locate(errors.find(e => e.path.endsWith('_id'))?.path ?? 'service_id')}>定位</Button>} />}
       {conflicts.length > 0 && <Alert type="warning" showIcon message={<Space wrap>匹配可能重叠
         {conflicts.map(item => <ResourceLink key={item.id} type="routes" id={item.id}>{label(item)}</ResourceLink>)}</Space>} />}
+      <ReadOnlyProvider readOnly={readOnly}>
       <Tabs activeKey={tab} onChange={selectTab} items={[
         { key: 'config', label: '配置', disabled: invalid && tab !== 'config', children: tab === 'config' &&
           <RouteSections key={reset} draft={draft} creating={creating} items={items} context={context} effective={effective}
-            editing={canWrite ? editing : []} toggle={toggle} compare={setCompare} focus={focus} unknown={unknown} conflicts={!!conflicts.length} /> },
+            compare={setCompare} unknown={unknown} conflicts={!!conflicts.length} /> },
         ...(linked ? [{ key: 'inheritance', label: '继承与引用', disabled: invalid, children: tab === 'inheritance' &&
           <div className="stack">
             <Panel title="引用关系"><div className="stack"><Space wrap>
@@ -229,10 +216,11 @@ function Workspace({ live, creating, failed, reload }: {
           {creating && <RouteId draft={draft} items={items} />}
           {draft.parseError && <Alert type="error" showIcon message={draft.parseError}
             action={<Button size="small" onClick={() => draft.updateText(pretty(doc))}>撤销无效修改</Button>} />}
-          <JsonEditor value={draft.text} onChange={canWrite ? draft.updateText : undefined} schema={schema.data}
+          <JsonEditor value={draft.text} onChange={draft.updateText} schema={schema.data}
             label="HTTP 路由 JSON" height="min(67vh, 750px)" />
         </div></Panel> },
       ]} />
+      </ReadOnlyProvider>
     </div>
     {canWrite && (creating || draft.dirty) ? <div className="editor-actions">
       <EnvironmentBadge env={env} /><strong>{changed} 项改动</strong>
@@ -257,7 +245,7 @@ function Workspace({ live, creating, failed, reload }: {
       if (creating) {
         draft.clearDirty();
         navigate(detailPath('routes', item.id, envId, { tab, edit: 'all' }), {
-          replace: true, state: { createdRoute: item.id, editing, y: window.scrollY },
+          replace: true, state: { createdRoute: item.id, y: window.scrollY },
         });
       } else {
         rebase(item);

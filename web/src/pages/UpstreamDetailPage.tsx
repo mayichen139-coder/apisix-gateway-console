@@ -16,6 +16,6 @@ export function LegacyUpstreamEditor() {
 }
 
 export function UpstreamDetailPage() {
-  return <ResourceWorkbench type="upstreams" sections={['basic', 'nodes', 'checks', 'advanced']}
+  return <ResourceWorkbench type="upstreams"
     render={props => <UpstreamSections {...props} />} />;
 }

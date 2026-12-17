@@ -1,32 +1,41 @@
 import { PlusOutlined } from '@ant-design/icons';
 import { Alert, Button, Segmented, Select, Space } from 'antd';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { envPath, useApi, usePlugins } from '../api';
 import { useConsole } from '../context';
 import { editPath } from '../navigation';
 import type { Items, JsonObject, PluginTemplate } from '../types';
-import { change, object } from '../utils/json';
+import { change, object, pretty } from '../utils/json';
 import type { EffectivePlugin } from '../utils/inheritance';
-import { JsonCode, PluginPill, SourceBadge } from './Common';
+import { PluginPill, SourceBadge } from './Common';
+import { focusField } from './DraftIssues';
+import { CopyButton, ReadOnlyProvider, useReadOnly, WriteActions } from './EditorFields';
 import { PluginEditor } from './PluginEditor';
 import type { ResourceDraft } from './ResourceDraft';
 
-export function PluginOrchestration({ draft, effective, compare, service, editing, startEdit, focus, unknown }: {
+export function PluginOrchestration({ draft, effective, compare, service, unknown }: {
   draft: ResourceDraft; effective: EffectivePlugin[]; service?: boolean; compare?: (plugin: EffectivePlugin) => void;
-  editing: boolean; startEdit: () => void; focus?: string; unknown: boolean;
+  unknown: boolean;
 }) {
-  const { envId, canWrite } = useConsole();
+  const { envId } = useConsole();
+  const readOnly = useReadOnly();
+  const [params] = useSearchParams();
+  const focus = params.get('plugin');
   const collection = usePlugins(envId);
   const [filter, setFilter] = useState('全部');
   const [adding, setAdding] = useState(false);
   const [expanded, setExpanded] = useState<string[]>(focus ? [focus] : []);
   useEffect(() => {
-    const name = draft.focusPlugin?.name;
+    if (readOnly) setAdding(false);
+  }, [readOnly]);
+  useEffect(() => {
+    const name = draft.focusPlugin?.name ?? focus;
     if (!name) return;
     setFilter('全部');
     setExpanded(old => [...new Set([...old, name])]);
-  }, [draft.focusPlugin]);
+    if (!draft.focusPlugin) focusField('plugins.' + name);
+  }, [draft.focusPlugin, focus]);
   const templates = useApi<Items<PluginTemplate>>('/templates', adding);
   const current = object(draft.doc.plugins);
   const installed = (collection.data?.items ?? []).filter(p => p.subsystem.toLowerCase() === 'http' && p.loaded);
@@ -43,7 +52,6 @@ export function PluginOrchestration({ draft, effective, compare, service, editin
     draft.set('plugins', Object.keys(next).length || keepEmpty ? next : undefined);
   }
   function add(name: string, value: JsonObject) {
-    startEdit();
     update(name, structuredClone(value));
     setFilter('全部');
     setAdding(false);
@@ -52,10 +60,10 @@ export function PluginOrchestration({ draft, effective, compare, service, editin
   return <div className="stack">
     <div className="toolbar spread">
       {service ? <span>公共插件 · {shown.length}</span> : <Segmented value={filter} onChange={setFilter} options={['全部', '仅本地', '仅继承']} disabled={invalid} />}
-      {canWrite && <Button size="small" icon={<PlusOutlined aria-hidden="true" />} disabled={invalid || unknown}
-        onClick={() => { startEdit(); setAdding(!adding); }}>{adding ? '取消' : '添加'}</Button>}
+      <WriteActions><Button size="small" icon={<PlusOutlined aria-hidden="true" />} disabled={invalid || unknown}
+        onClick={() => setAdding(!adding)}>{adding ? '取消' : '添加'}</Button></WriteActions>
     </div>
-    {editing && adding && !unknown && <div className="toolbar">
+    {!readOnly && adding && !unknown && <div className="toolbar">
       <Select showSearch className="grow" placeholder="选择已加载插件" aria-label="选择已加载插件"
         options={available.map(p => ({ value: p.name }))} onChange={name => add(name,
           object(effective.find(p => p.name === name)?.effectiveCfg))} />
@@ -71,7 +79,7 @@ export function PluginOrchestration({ draft, effective, compare, service, editin
     {shown.map(plugin => {
       const { name, baseline, routeCfg, effectiveCfg } = plugin;
       const local = routeCfg !== undefined;
-      const open = editing && local && expanded.includes(name);
+      const open = expanded.includes(name);
       const field = 'plugins.' + name;
       return <div key={name} data-field={field} id={'plugin-' + name} className="plugin-edit-row stack">
         <div className="toolbar spread"><Space wrap>
@@ -81,24 +89,29 @@ export function PluginOrchestration({ draft, effective, compare, service, editin
           <small className="muted">P {plugin.priority}</small>
         </Space><Space wrap>
           {local && baseline && !unknown && <Button size="small" onClick={() => compare?.(plugin)}>对比基线</Button>}
-          {canWrite && (local ? <>
-            <Button size="small" disabled={draft.invalidFields.includes(field)} onClick={() => {
-              startEdit();
-              setExpanded(old => open ? old.filter(entry => entry !== name) : [...new Set([...old, name])]);
-            }}>{open ? '收起' : '编辑参数'}</Button>
-            {editing && <Button size="small" type="text" danger onClick={() => {
+          <CopyButton label={'复制 ' + name + ' JSON'} text={pretty(effectiveCfg)} />
+          <Button size="small" aria-expanded={open} disabled={draft.invalidFields.includes(field)}
+            onClick={() => setExpanded(old => open ? old.filter(entry => entry !== name) : [...old, name])}>
+            {open ? '收起' : '展开参数'}
+          </Button>
+          <WriteActions>{local ?
+            <Button size="small" type="text" danger onClick={() => {
               draft.markInvalid(field, false);
               update(name);
-            }}>{baseline && !unknown ? '恢复继承' : '移除'}</Button>}
-          </> : baseline && !unknown && <>
-            <Button size="small" disabled={invalid} onClick={() => add(name, object(effectiveCfg))}>本地覆写</Button>
-            <Link to={editPath(baseline.type, envId, baseline.id)}>前往来源修改</Link>
-          </>)}
+            }}>{baseline && !unknown ? '恢复继承' : '移除'}</Button> :
+            baseline && !unknown && <Space>
+              <Button size="small" disabled={invalid} onClick={() => add(name, object(effectiveCfg))}>本地覆写</Button>
+              <Link to={editPath(baseline.type, envId, baseline.id)}>前往来源修改</Link>
+            </Space>}
+          </WriteActions>
         </Space></div>
-        {open ? <div data-plugin-editor={name}><PluginEditor name={name} config={object(routeCfg)}
-          schema={installed.find(p => p.name === name)?.schema} onChange={value => update(name, value)}
-          onInvalid={status => draft.markInvalid(field, status)} /></div> :
-          <details open={focus === name}><summary>完整 JSON</summary><JsonCode value={effectiveCfg} copy /></details>}
+        {open && <div data-plugin-editor={name}>
+          <ReadOnlyProvider readOnly={readOnly || !local}>
+            <PluginEditor key={local ? 'local' : 'inherited'} name={name} config={object(effectiveCfg)}
+              schema={installed.find(p => p.name === name)?.schema} onChange={value => update(name, value)}
+              onInvalid={status => draft.markInvalid(field, status)} />
+          </ReadOnlyProvider>
+        </div>}
       </div>;
     })}
   </div>;

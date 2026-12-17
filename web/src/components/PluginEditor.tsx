@@ -5,7 +5,7 @@ import { useConsole } from '../context';
 import type { Json, JsonObject, Plugin } from '../types';
 import { array, change, errorText, num, object, parseObject, pretty, str, strings } from '../utils/json';
 import { runRegex } from '../utils/regex';
-import { Field, JsonField, NumberField, pluginField, TextField, ToggleField, VarsBuilder } from './EditorFields';
+import { Field, JsonField, NumberField, pluginField, TextField, ToggleField, useReadOnly, VarsBuilder, WriteActions } from './EditorFields';
 import type { SetField } from './EditorFields';
 import { JsonEditor } from './JsonEditor';
 
@@ -98,6 +98,7 @@ function RewriteFields({ doc, set }: { doc: JsonObject; set: SetField }) {
   </div>;
 }
 function TrafficSplit({ rules, setRules }: { rules?: Json; setRules: (rules: Json[]) => void }) {
+  const readOnly = useReadOnly();
   const entries = array(rules);
   const [percentage, setPercentage] = useState(false);
   function replace(index: number, value: JsonObject) { setRules(entries.map((rule, at) => at === index ? value : rule)); }
@@ -110,14 +111,14 @@ function TrafficSplit({ rules, setRules }: { rules?: Json; setRules: (rules: Jso
       const total = targets.reduce<number>((sum, target) => sum + num(object(target).weight, 1), 0);
       const setTargets = (next: Json[]) => replace(index, { ...doc, weighted_upstreams: next });
       return <div className="stack inset" key={index}>
-        <div className="toolbar spread"><strong>分流规则 {index + 1}</strong><Space>
+        <div className="toolbar spread"><strong>分流规则 {index + 1}</strong><WriteActions><Space>
           <Button size="small" disabled={index === 0} onClick={() => {
             const next = [...entries]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; setRules(next);
           }}>上移</Button>
-          <Button danger size="small" onClick={() => setRules(entries.filter((_, at) => at !== index))}>移除规则</Button></Space></div>
+          <Button danger size="small" onClick={() => setRules(entries.filter((_, at) => at !== index))}>移除规则</Button></Space></WriteActions></div>
         {array(doc.match).map((match, at) => <VarsBuilder key={at} value={object(match).vars} onChange={(vars) =>
           replace(index, { ...doc, match: array(doc.match).map((entry, i) => i === at ? change(object(entry), 'vars', vars) : entry) })} />)}
-        {!array(doc.match).length && <Button size="small" onClick={() => replace(index, { ...doc, match: [{ vars: [['http_x_cohort', '==', 'beta']] }] })}>添加匹配条件</Button>}
+        {!array(doc.match).length && <WriteActions><Button size="small" onClick={() => replace(index, { ...doc, match: [{ vars: [['http_x_cohort', '==', 'beta']] }] })}>添加匹配条件</Button></WriteActions>}
         {targets.map((target, at) => {
           const config = object(target);
           const weight = num(config.weight, 1);
@@ -140,21 +141,21 @@ function TrafficSplit({ rules, setRules }: { rules?: Json; setRules: (rules: Jso
             })));
           };
           return <div className="stack" key={at}><div className="toolbar">
-            <Input aria-label="目标 Upstream ID" value={str(config.upstream_id)} placeholder={config.upstream ? '内联目标（JSON）' : '常规上游（默认）'}
+            <Input readOnly={readOnly} className="grow" aria-label="目标 Upstream ID" value={str(config.upstream_id)} placeholder={config.upstream ? '内联目标（JSON）' : '常规上游（默认）'}
               onChange={(event) => update('upstream_id', event.target.value || undefined)} />
-            <InputNumber aria-label={percentage ? '分流百分比' : '分流权重'} value={percentage ? percent : weight}
+            <InputNumber readOnly={readOnly} controls={!readOnly} aria-label={percentage ? '分流百分比' : '分流权重'} value={percentage ? percent : weight}
               min={0} max={percentage ? 100 : undefined} precision={0} disabled={percentage && targets.length === 1}
               onChange={(value) => { if (value !== null) updateWeight(value); }} />
-            <Button danger size="small" onClick={() => setTargets(targets.filter((_, i) => i !== at))}>移除</Button></div>
+            <WriteActions><Button danger size="small" onClick={() => setTargets(targets.filter((_, i) => i !== at))}>移除</Button></WriteActions></div>
             <Slider aria-label={percentage ? '分流百分比滑块' : '分流权重滑块'} min={0} max={percentage ? 100 : Math.max(total, 100)}
-              disabled={percentage && targets.length === 1} value={percentage ? percent : weight} onChange={updateWeight} />
+              disabled={readOnly || percentage && targets.length === 1} value={percentage ? percent : weight} onChange={updateWeight} />
             <Progress percent={percent} size="small" />
           </div>;
         })}
-        <Button size="small" onClick={() => setTargets([...targets, { weight: 1 }])}>添加目标</Button>
+        <WriteActions><Button size="small" onClick={() => setTargets([...targets, { weight: 1 }])}>添加目标</Button></WriteActions>
         {!total && targets.length > 0 && <Alert type="warning" showIcon message="至少一个分流目标需要正权重。" />}
       </div>;
     })}
-    <Button onClick={() => setRules([...entries, { weighted_upstreams: [{ weight: 100 }] }])}>添加分流规则</Button>
+    <WriteActions><Button onClick={() => setRules([...entries, { weighted_upstreams: [{ weight: 100 }] }])}>添加分流规则</Button></WriteActions>
   </div>;
 }
