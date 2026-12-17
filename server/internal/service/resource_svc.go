@@ -758,7 +758,11 @@ func (s *Service) ListSnapshots(ctx context.Context, envID string, f store.Snaps
 }
 
 func newSnapshot(actor Actor, envID, kind, id, action, status, summary, source string) store.ResourceSnapshot {
-	return store.ResourceSnapshot{ID: uuid.NewString(), EnvID: envID, ResourceType: kind, ResourceID: id, Action: action, Operator: actor.Login, Status: status, Summary: summary, SourceSnapshotID: source, CreatedAt: time.Now().UTC()}
+	operator := strings.TrimSpace(actor.Name)
+	if operator == "" {
+		operator = store.CleanLogin(actor.Login)
+	}
+	return store.ResourceSnapshot{ID: uuid.NewString(), EnvID: envID, ResourceType: kind, ResourceID: id, Action: action, Operator: operator, Status: status, Summary: summary, SourceSnapshotID: source, CreatedAt: time.Now().UTC()}
 }
 
 func (s *Service) prepare(ctx context.Context, g apisix.GatewayClient, actor Actor, envID, kind, id, action, summary, source string, candidate map[string]any, current *apisix.RawItem) (store.ResourceSnapshot, store.OperationLog, error) {
@@ -767,9 +771,9 @@ func (s *Service) prepare(ctx context.Context, g apisix.GatewayClient, actor Act
 	if mock, ok := g.(interface{ IsMock() bool }); ok && mock.IsMock() {
 		mode = "mock"
 	}
-	actorName := actor.Name
+	actorName := strings.TrimSpace(actor.Name)
 	if actorName == "" {
-		actorName = actor.Login
+		actorName = store.CleanLogin(actor.Login)
 	}
 	log := store.OperationLog{GatewayMode: mode, ID: uuid.NewString(), RequestID: actor.RequestID, EnvID: envID, ActorID: actor.ID, ActorLogin: actor.Login, ActorName: actorName, ClientIP: actor.ClientIP, ResourceType: kind, ResourceID: id, Action: action, AfterSnapshotID: next.ID, Result: "pending_reconcile", Summary: summary, CreatedAt: time.Now().UTC()}
 	err := s.Repo.Transaction(ctx, func(tx *store.Repo) error {

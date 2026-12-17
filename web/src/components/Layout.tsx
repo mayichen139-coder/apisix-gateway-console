@@ -14,7 +14,7 @@ import { canOpenPage, resourceKey } from '../navigation';
 import { CommandPalette } from './CommandPalette';
 import { ConsoleContext, useConsole } from '../context';
 import type { AuthInfo, AuthSession, Environment, Items, User } from '../types';
-import { errorText } from '../utils/json';
+import { displayLogin, errorText } from '../utils/json';
 import { canManageEnvs, canReadEnv, canWriteEnv } from '../utils/perm';
 
 function MenuLink({ to, children }: { to: string; children: string }) {
@@ -181,8 +181,10 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
     queryClient.setQueryData(['/auth/me'], null);
   }
   const source = user.auth_source === 'oidc' ? '统一认证' : '本地应急';
+  const cleanLogin = displayLogin(user.login);
+  const displayName = displayLogin(user.display_name) || cleanLogin;
   const account: MenuProps['items'] = [
-    { key: 'identity', disabled: true, label: <span>{user.login} · {role}</span> },
+    { key: 'identity', disabled: true, label: <span>{cleanLogin} · {role}</span> },
     ...(user.auth_source === 'oidc' ? [{
       key: 'refresh', icon: <ReloadOutlined aria-hidden="true" />, disabled: refreshing,
       label: refreshing ? '正在刷新权限…' : '刷新权限', onClick: () => void refreshPermissions(),
@@ -196,9 +198,9 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
   const pageCommands = menus.flatMap((item) => item && 'children' in item ? (item.children ?? []) : [item])
     .flatMap((item) => item && 'label' in item && isValidElement<{ children: string }>(item.label) ?
       [{ to: withQuery(String(item.key), { env: envId }), title: item.label.props.children }] : []);
-  const watermarkUser = user.display_name && user.display_name !== user.login
-    ? `${user.display_name} (${user.login})`
-    : user.display_name || user.login;
+  const watermarkUser = displayName && displayName !== cleanLogin
+    ? `${displayName} (${cleanLogin})`
+    : displayName || cleanLogin;
   const shell = <div className="console-shell">
       <div className={`route-progress ${fetching ? 'active' : ''}`} role="progressbar" aria-hidden={!fetching} aria-label="页面数据加载中" />
       <header className="topbar">
@@ -220,8 +222,8 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
           <Button ref={searchButton} className="command-trigger" icon={<SearchOutlined aria-hidden="true"  />} aria-label="打开全局搜索" disabled={!envId}
             onClick={() => setCommand(true)}><span className="command-trigger-content"><span>搜索路由 / 服务 / 上游 / 插件…</span><kbd>{/Mac|iPhone/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></span></Button>
           <Dropdown menu={{ items: account }} trigger={['click']}><Button type="text" aria-label={`用户菜单 · ${source} · ${role}`} className="account-button">
-            <span className="account-avatar">{(user.display_name || user.login).slice(0, 1)}</span>
-            <span className="account-name">{user.display_name || user.login}</span><Tag color={user.auth_source === 'oidc' ? 'blue' : 'default'}>{source}</Tag>
+            <span className="account-avatar">{displayName.slice(0, 1)}</span>
+            <span className="account-name">{displayName}</span><Tag color={user.auth_source === 'oidc' ? 'blue' : 'default'}>{source}</Tag>
           </Button></Dropdown>
           <Button type="text" icon={dark ? <SunOutlined aria-hidden="true"  /> : <MoonOutlined aria-hidden="true"  />} onClick={toggleTheme} aria-label={dark ? '切换浅色主题' : '切换深色主题'} />
         </div>

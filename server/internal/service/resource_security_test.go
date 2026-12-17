@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"apisix-console/internal/crypto"
+	"apisix-console/internal/store"
 )
 
 func TestClientKeyPlaintextInResourcesSnapshotsAndOptionalMaskedExport(t *testing.T) {
@@ -130,5 +131,40 @@ func TestDeleteVersionConflictDoesNotCreateSnapshotOrAudit(t *testing.T) {
 	logs, err = svc.Repo.ListLogs(ctx, "test", id, "delete")
 	if err != nil || len(logs) != 1 || logs[0].AfterSnapshotID != deleted.ID {
 		t.Fatalf("missing deletion audit: %v", err)
+	}
+}
+
+func TestOIDCSnapshotOperatorUsesDisplayNameAndCleansLegacySuffix(t *testing.T) {
+	ctx, svc, _ := fixture(t)
+	oidcUser := store.User{
+		ID: "oidc-admin-1", Login: "admin@oidc", DisplayName: "统一管理员",
+		AuthSource: "oidc", Status: "active", GlobalRole: "Admin",
+	}
+	if err := svc.Repo.CreateUser(ctx, oidcUser); err != nil {
+		t.Fatal(err)
+	}
+	oidcActor := Actor{ID: oidcUser.ID, Login: oidcUser.Login, Name: oidcUser.DisplayName, ClientIP: "127.0.0.1", RequestID: "req-oidc"}
+	created, err := svc.UpsertResource(ctx, oidcActor, "test", "routes", "oidc-op-route", routeWithSecret("s"), "create by oidc", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Snapshot.Operator != "统一管理员" {
+		t.Fatalf("expected snapshot operator to use display name, got %q", created.Snapshot.Operator)
+	}
+	// Simulate a historical snapshot whose operator column stored raw "admin@oidc"
+	legacy := created.Snapshot
+	legacy.Operator = "admin@oidc"
+	if err := svc.Repo.UpdateSnapshot(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := svc.Repo.GetSnapshot(ctx, "test", created.Snapshot.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Operator != "统一管理员" {
+		t.Fatalf("expected legacy admin@oidc snapshot to resolve display name, got %q", loaded.Operator)
+	}
+	if got := store.CleanLogin("admin@oidc-1234abcd"); got != "admin" {
+		t.Fatalf("CleanLogin did not strip @oidc suffix: %q", got)
 	}
 }

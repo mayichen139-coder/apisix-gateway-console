@@ -8,7 +8,7 @@ import { useConsole } from '../context';
 import { historyPath } from '../navigation';
 import type { Items, JsonObject, OperationLog } from '../types';
 import { resourceNames } from '../types';
-import { download, formatDate } from '../utils/json';
+import { displayLogin, download, formatDate } from '../utils/json';
 import { actionLabels } from '../types';
 
 export function AuditLogsPage() {
@@ -32,7 +32,8 @@ export function AuditLogsPage() {
         columns={[
           { title: '时间', render: (_, log) => <span className="mono">{formatDate(log.created_at)}</span> },
           { title: '操作人', render: (_, log) => {
-            const name = log.actor_name || log.actor_login || '—';
+            const name = displayLogin(log.actor_name || log.actor_login) || '—';
+            const cleanLogin = displayLogin(log.actor_login);
             const opId = log.actor_external_id || log.actor_id;
             const shortId = opId && opId.length > 12 ? opId.slice(0, 8) + '…' : opId;
             return <div className="last-op-cell">
@@ -40,7 +41,7 @@ export function AuditLogsPage() {
                 <span className="last-op-name">{name}</span>
                 {opId && opId !== name && <Tooltip title={`操作人 ID: ${opId}`}><code className="last-op-id">#{shortId}</code></Tooltip>}
               </div>
-              {log.actor_login && log.actor_login !== name && <small className="table-meta">{log.actor_login}</small>}
+              {cleanLogin && cleanLogin !== name && <small className="table-meta">{cleanLogin}</small>}
             </div>;
           } },
           { title: '动作', render: (_, log) => <Tag>{actionLabels[log.action] ?? log.action}</Tag> },

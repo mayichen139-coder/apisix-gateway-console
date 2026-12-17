@@ -12,7 +12,7 @@ import { useConsole, useDirty } from '../context';
 import type { Endpoint, Environment, Items, Json, JsonObject, NativeType, OIDCCheck, OIDCSettings, Probe, Role, User } from '../types';
 import { resourceNames } from '../types';
 import { canManageAuth, canManageEnvs, hasPerm } from '../utils/perm';
-import { array, download, errorText, formatDate, messageText, object, parseObject, str } from '../utils/json';
+import { array, displayLogin, download, errorText, formatDate, messageText, object, parseObject, str } from '../utils/json';
 
 type Section = 'environments' | 'transfer' | 'users';
 const titles: Record<Section, string> = { environments: '环境管理', transfer: '导入与导出', users: '认证与应急账号' };
@@ -294,14 +294,14 @@ function Users() {
   const settings = useApi<OIDCSettings>('/settings/oidc', admin);
   const [edit, setEdit] = useState<User | 'new'>();
   if (!admin) return <Panel title="当前账号"><Descriptions items={[
-    { key: 'user', label: '账号', children: user.login },
+    { key: 'user', label: '账号', children: displayLogin(user.login) },
     { key: 'roles', label: '角色', children: (user.roles ?? []).join('、') },
     { key: 'source', label: '来源', children: user.auth_source === 'oidc' ? '统一认证' : '本地应急' },
   ]} /></Panel>;
   const synced = (accounts.data?.items ?? []).filter((item) => item.auth_source === 'oidc');
   const local = (accounts.data?.items ?? []).filter((item) => item.auth_source === 'local');
   const commonColumns = [
-    { title: '登录名 / 显示名', render: (_: unknown, item: User) => <><code>{item.login}</code><small className="table-meta">{item.display_name}</small></> },
+    { title: '登录名 / 显示名', render: (_: unknown, item: User) => <><code>{displayLogin(item.login)}</code><small className="table-meta">{displayLogin(item.display_name)}</small></> },
     { title: '最近登录', render: (_: unknown, item: User) => formatDate(item.last_login_at) },
   ];
   const authAdminURL = settings.data?.auth_admin_url;

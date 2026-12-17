@@ -8,7 +8,7 @@ import { DiffViewer } from '../components/DiffViewer';
 import { snapshotsPath, useConsole } from '../context';
 import { actionLabels, resourceNames } from '../types';
 import type { Items, ResourceType, RollbackPreview, Snapshot } from '../types';
-import { formatDate } from '../utils/json';
+import { displayLogin, formatDate } from '../utils/json';
 
 const statusLabels: Record<string, string> = { success: '已回读', deleted: '已删除', pending_reconcile: '待对账' };
 const previewPath = (env: string, id: string) => snapshotsPath(env) + '/' + segment(id) + '/preview-rollback';
@@ -98,7 +98,7 @@ export function SnapshotHistory({ type, resourceId, initial, filters = false, di
               <span><b className="mono">v{snapshot.version_no}</b> <Tag>{actionLabels[snapshot.action] ?? snapshot.action}</Tag>
                 <Tag color={snapshot.status === 'deleted' ? 'red' : snapshot.status === 'pending_reconcile' ? 'orange' : 'default'}>{statusLabels[snapshot.status] ?? snapshot.status}</Tag></span>
               <strong>{snapshot.resource_name || snapshot.resource_id}</strong>
-              <small className="muted">{formatDate(snapshot.created_at)} · {snapshot.operator}</small>
+              <small className="muted">{formatDate(snapshot.created_at)} · {displayLogin(snapshot.operator)}</small>
               {snapshot.summary && <small>{snapshot.summary}</small>}
             </button>,
           }))} /></div>

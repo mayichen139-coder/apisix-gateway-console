@@ -55,6 +55,7 @@ export const formatDate = (value?: Json) => {
   return Number.isNaN(date.getTime()) ? str(value, '—') : date.toLocaleString('zh-CN', { hour12: false });
 };
 export const errorText = (error: unknown) => error instanceof Error ? error.message : String(error || '请求失败');
+export const displayLogin = (value?: string) => (value ?? '').replace(/@oidc(?:-[0-9a-f-]+)?$/i, '');
 export async function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
     try { await navigator.clipboard.writeText(text); return; } catch { /* Try the intranet HTTP fallback. */ }

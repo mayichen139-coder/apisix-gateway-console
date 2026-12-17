@@ -9,7 +9,7 @@ import { useConsole } from '../context';
 import { canOpenPage, detailPath, editPath, historyPath, paths } from '../navigation';
 import type { Overview, OverviewIssue, Probe, ResourceType } from '../types';
 import { actionLabels, resourceNames } from '../types';
-import { formatDate } from '../utils/json';
+import { displayLogin, formatDate } from '../utils/json';
 
 const issueLabels: Record<OverviewIssue['kind'], string> = {
   drift: '外部漂移', broken_reference: '断链引用', missing_live: '线上缺失', pending: '待核查',
@@ -115,7 +115,7 @@ export function OverviewPage() {
               <div>
                 <Space size={5} wrap><Tag>{actionLabels[entry.action] ?? entry.action}</Tag>
                   <strong>{entry.resource_name || entry.resource_id} · v{entry.version_no}</strong></Space>
-                <small className="table-meta"><time dateTime={entry.created_at}>{formatDate(entry.created_at)}</time> · {entry.operator}</small>
+                <small className="table-meta"><time dateTime={entry.created_at}>{formatDate(entry.created_at)}</time> · {displayLogin(entry.operator)}</small>
                 {entry.summary && <small className="table-meta">{entry.summary}</small>}
               </div>
               <Link to={historyPath(entry.resource_type, entry.resource_id, envId, entry.id)}>{canWrite ? '查看差异与回滚' : '查看版本'}</Link>

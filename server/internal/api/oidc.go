@@ -100,7 +100,7 @@ func (a *API) syncOIDCUser(w http.ResponseWriter, r *http.Request, identity auth
 			return auth.ErrOIDCExchange
 		}
 		u.ExternalUserID = identity.UserID
-		u.DisplayName = firstText(runtime.User.RealName, identity.Name, u.Login)
+		u.DisplayName = firstText(runtime.User.RealName, identity.Name, store.CleanLogin(u.Login))
 		u.Email, u.SyncedAt, u.LastLoginAt = identity.Email, &now, &now
 		if fresh {
 			err = tx.CreateUser(ctx, u)

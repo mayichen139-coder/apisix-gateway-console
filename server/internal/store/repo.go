@@ -114,13 +114,28 @@ func (r *Repo) DeleteUser(ctx context.Context, id string) error {
 	return r.change(ctx, "DELETE FROM users WHERE id=?", id)
 }
 
-const snapshotColumns = `id,env_id,resource_type,resource_id,resource_name,version_no,action,operator,status,summary,
-COALESCE(source_snapshot_id,''),payload_enc,payload_hash,payload_masked,created_at`
+// CleanLogin strips internal OIDC deduplication suffixes (@oidc / @oidc-...) for display.
+func CleanLogin(login string) string {
+	if idx := strings.Index(login, "@oidc"); idx > 0 {
+		suffix := login[idx+len("@oidc"):]
+		if suffix == "" || strings.HasPrefix(suffix, "-") {
+			return login[:idx]
+		}
+	}
+	return login
+}
+
+const snapshotColumns = `s.id,s.env_id,s.resource_type,s.resource_id,s.resource_name,s.version_no,s.action,
+COALESCE(NULLIF(u.display_name,''),s.operator),s.status,s.summary,
+COALESCE(s.source_snapshot_id,''),s.payload_enc,s.payload_hash,s.payload_masked,s.created_at`
+
+const snapshotFrom = ` FROM resource_snapshots s LEFT JOIN users u ON u.login = s.operator`
 
 func scanSnapshot(s scanner) (v ResourceSnapshot, err error) {
 	var masked string
 	err = s.Scan(&v.ID, &v.EnvID, &v.ResourceType, &v.ResourceID, &v.ResourceName, &v.VersionNo, &v.Action, &v.Operator, &v.Status, &v.Summary, &v.SourceSnapshotID, &v.PayloadEnc, &v.PayloadHash, &masked, &v.CreatedAt)
 	if err == nil {
+		v.Operator = CleanLogin(v.Operator)
 		err = json.Unmarshal([]byte(masked), &v.PayloadMasked)
 	}
 	return
@@ -132,14 +147,14 @@ type SnapshotFilter struct {
 }
 
 func (r *Repo) ListSnapshots(ctx context.Context, envID string, f SnapshotFilter) ([]ResourceSnapshot, error) {
-	q := "SELECT " + snapshotColumns + " FROM resource_snapshots WHERE env_id=?"
+	q := "SELECT " + snapshotColumns + snapshotFrom + " WHERE s.env_id=?"
 	args := []any{envID}
-	q, args = filters(q, args, "resource_type", f.Type, "resource_id", f.ResourceID, "status", f.Status)
+	q, args = filters(q, args, "s.resource_type", f.Type, "s.resource_id", f.ResourceID, "s.status", f.Status)
 	if f.Query != "" {
-		q += " AND instr(lower(resource_id || ' ' || resource_name || ' ' || summary || ' ' || operator),?)>0"
+		q += " AND instr(lower(s.resource_id || ' ' || s.resource_name || ' ' || s.summary || ' ' || s.operator || ' ' || COALESCE(NULLIF(u.display_name,''),'')),?)>0"
 		args = append(args, strings.ToLower(f.Query))
 	}
-	q += " ORDER BY created_at DESC,version_no DESC,id"
+	q += " ORDER BY s.created_at DESC,s.version_no DESC,s.id"
 	if f.Limit > 0 {
 		q += " LIMIT ?"
 		args = append(args, f.Limit)
@@ -147,10 +162,10 @@ func (r *Repo) ListSnapshots(ctx context.Context, envID string, f SnapshotFilter
 	return list(ctx, r, scanSnapshot, q, args...)
 }
 func (r *Repo) GetSnapshot(ctx context.Context, envID, id string) (ResourceSnapshot, error) {
-	return scanSnapshot(r.q.QueryRowContext(ctx, "SELECT "+snapshotColumns+" FROM resource_snapshots WHERE env_id=? AND id=?", envID, id))
+	return scanSnapshot(r.q.QueryRowContext(ctx, "SELECT "+snapshotColumns+snapshotFrom+" WHERE s.env_id=? AND s.id=?", envID, id))
 }
 func (r *Repo) LatestSnapshot(ctx context.Context, envID, kind, id string) (ResourceSnapshot, error) {
-	return scanSnapshot(r.q.QueryRowContext(ctx, "SELECT "+snapshotColumns+" FROM resource_snapshots WHERE env_id=? AND resource_type=? AND resource_id=? AND status!='pending_reconcile' ORDER BY version_no DESC LIMIT 1", envID, kind, id))
+	return scanSnapshot(r.q.QueryRowContext(ctx, "SELECT "+snapshotColumns+snapshotFrom+" WHERE s.env_id=? AND s.resource_type=? AND s.resource_id=? AND s.status!='pending_reconcile' ORDER BY s.version_no DESC LIMIT 1", envID, kind, id))
 }
 func (r *Repo) LatestSnapshotHeads(ctx context.Context, envID, kind string) (map[string]ResourceSnapshot, error) {
 	const q = `SELECT resource_id, status, payload_hash FROM (
@@ -194,6 +209,9 @@ const logFrom = " FROM operation_logs l LEFT JOIN users u ON u.id = l.actor_id"
 
 func scanLog(s scanner) (v OperationLog, err error) {
 	err = s.Scan(&v.ID, &v.RequestID, &v.EnvID, &v.ActorID, &v.ActorExternalID, &v.ActorLogin, &v.ActorName, &v.ClientIP, &v.ResourceType, &v.ResourceID, &v.Action, &v.BeforeSnapshotID, &v.AfterSnapshotID, &v.VersionLabel, &v.Result, &v.Summary, &v.CreatedAt, &v.GatewayMode)
+	if err == nil {
+		v.ActorName = CleanLogin(v.ActorName)
+	}
 	return
 }
 func filters(q string, args []any, pairs ...string) (string, []any) {
@@ -249,6 +267,7 @@ func (r *Repo) LatestResourceOps(ctx context.Context, envID, resourceType string
 	rows, err := list(ctx, r, func(s scanner) (ResourceLastOp, error) {
 		var op ResourceLastOp
 		err := s.Scan(&op.ResourceID, &op.OperatorID, &op.OperatorName, &op.OperatedAt)
+		op.OperatorName = CleanLogin(op.OperatorName)
 		return op, err
 	}, q, envID, resourceType)
 	if err != nil {
@@ -277,6 +296,7 @@ ORDER BY l.created_at DESC, l.id DESC LIMIT 1`
 	if err != nil {
 		return nil, err
 	}
+	op.OperatorName = CleanLogin(op.OperatorName)
 	return &op, nil
 }
 
@@ -332,7 +352,7 @@ func VersionLabel(n int) string { return fmt.Sprintf("v%d", n) }
 // ConfirmedSnapshots returns the last console-committed state of each mock
 // resource. Seeded audit events and unconfirmed writes are excluded.
 func (r *Repo) ConfirmedSnapshots(ctx context.Context, envID string) ([]ResourceSnapshot, error) {
-	return list(ctx, r, scanSnapshot, "SELECT "+snapshotColumns+` FROM resource_snapshots WHERE id IN (
+	return list(ctx, r, scanSnapshot, "SELECT "+snapshotColumns+snapshotFrom+` WHERE s.id IN (
 		SELECT id FROM (
 			SELECT s.id, ROW_NUMBER() OVER (PARTITION BY s.resource_type,s.resource_id ORDER BY s.version_no DESC) AS n
 			FROM resource_snapshots s JOIN operation_logs l ON l.after_snapshot_id=s.id
