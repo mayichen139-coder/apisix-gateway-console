@@ -1,8 +1,8 @@
 import ipaddr from 'ipaddr.js';
 import type { Json, JsonObject, Plugin, ResourceItem } from '../types';
-import { array, listOrSingle, num, object, str, strings } from './json';
-import { resolveRouteInheritance } from './inheritance';
-import { runRegex } from './regex';
+import { array, listOrSingle, num, object, str, strings } from './json.ts';
+import { resolveRouteInheritance } from './inheritance.ts';
+import { runRegex } from './regex.ts';
 
 export interface MatchRequest {
   host: string; uri: string; method: string; ip: string; port: string; headers: string; query: string; cookies: string;
@@ -32,22 +32,25 @@ export function routeConflicts(route: JsonObject, items: ResourceItem[], service
   });
 }
 export function localRouteIssues(route: JsonObject, services: ResourceItem[], upstreams: ResourceItem[], configs: ResourceItem[]) {
-  const issues: string[] = [];
+  const issues = forwardIssues(route);
   const paths = listOrSingle(route, 'uris', 'uri');
-  if (!paths.length || paths.some((path) => !path.startsWith('/'))) issues.push('至少填写一个以 / 开头的 URI。');
-  if (new Set(paths).size !== paths.length) issues.push('匹配 URI 不能重复。');
-  if (route.timeout !== undefined) {
-    const timeout = object(route.timeout);
-    if (['connect', 'send', 'read'].some((key) => num(timeout[key]) <= 0)) {
-      issues.push('自定义超时的连接、发送、读取三项都须填写正数。');
+  if (!paths.length || paths.some(path => !path.startsWith('/'))) issues.push({ path: 'uri', message: '至少填写一个以 / 开头的 URI' });
+  if (new Set(paths).size !== paths.length) issues.push({ path: 'uri', message: '匹配 URI 不能重复' });
+  if (route.uri !== undefined && route.uris !== undefined) issues.push({ path: 'uri', message: 'uri 与 uris 互斥' });
+  if (route.host !== undefined && route.hosts !== undefined) issues.push({ path: 'hosts', message: 'host 与 hosts 互斥' });
+  for (const [key, items] of [['service_id', services], ['upstream_id', upstreams], ['plugin_config_id', configs]] as const) {
+    if (route[key] && !items.some((item) => item.id === str(route[key]))) issues.push({ path: key, message: `${key} 引用未找到 · ${str(route[key])}` });
+  }
+  return issues;
+}
+export function forwardIssues(doc: JsonObject) {
+  const issues: { path: string; message: string }[] = [];
+  if (doc.timeout !== undefined) {
+    for (const key of ['connect', 'send', 'read']) {
+      if (num(object(doc.timeout)[key]) <= 0) issues.push({ path: 'timeout.' + key, message: key + ' 超时须为正数' });
     }
   }
-  if (route.uri !== undefined && route.uris !== undefined || route.host !== undefined && route.hosts !== undefined)
-    issues.push('单值与多值匹配字段互斥（uri/uris、host/hosts）。');
-  if (route.upstream && route.upstream_id) issues.push('引用上游与内嵌上游互斥。');
-  for (const [key, items] of [['service_id', services], ['upstream_id', upstreams], ['plugin_config_id', configs]] as const) {
-    if (route[key] && !items.some((item) => item.id === str(route[key]))) issues.push(`${key} 引用未找到：${str(route[key])}`);
-  }
+  if (doc.upstream && doc.upstream_id) issues.push({ path: 'upstream_id', message: '引用与内嵌上游互斥' });
   return issues;
 }
 function ipMatch(address: string, candidate: string) {
@@ -82,7 +85,7 @@ async function evaluate(expression: Json, values: Map<string, string>): Promise<
     const results: ExpressionResult[] = [];
     for (const entry of array(expression).slice(1)) results.push(await evaluate(entry, values));
     const or = str(name).endsWith('OR');
-    if (or && results.some((result) => result.ok)) return { ok: !str(name).startsWith('!') };
+    if (or && results.some((result) => result.ok)) return { ok: !str(name).startsWith('!'), unsupported: results.some(r => r.unsupported) };
     const unsupported = results.find((result) => result.unsupported);
     if (unsupported) return unsupported;
     const ok = or ? results.some((result) => result.ok) : results.every((result) => result.ok);
@@ -167,5 +170,37 @@ export async function simulate(request: MatchRequest, routes: ResourceItem[], se
       if (result.matched) { rewritten = result.output; break; }
     }
   }
-  return { uncertain: uncertain || Boolean(winner?.route.value.script || rewriteWarning), winner, runners: eligible.slice(1), rejected, rewritten, rewriteWarning };
+  return { uncertain: uncertain || Boolean(winner?.route.value.script || rewriteWarning || /\$[a-z_{]/i.test(rewritten)), winner, runners: eligible.slice(1), rejected, rewritten, rewriteWarning };
+}
+
+type Simulation = Awaited<ReturnType<typeof simulate>>;
+export async function compareSimulation(request: MatchRequest, live: ResourceItem[], draft: ResourceItem,
+  services: ResourceItem[], upstreams: ResourceItem[], configs: ResourceItem[], plugins?: Plugin[]) {
+  const run = (items: ResourceItem[]) => simulate(request, items, services, upstreams, configs, plugins);
+  const [online, candidate] = await Promise.all([run(live), run([draft, ...live.filter(item => item.id !== draft.id)])]);
+  return { online, candidate };
+}
+
+export function simulationRows(online: Simulation, candidate: Simulation) {
+  function values(result: Simulation) {
+    const hit = result.winner;
+    if (!hit) return ['未命中', '—', '—', '—', '—'];
+    const up = hit.effective.upstream;
+    return [
+      [str(hit.route.value.name), hit.route.id].filter(Boolean).join(' · '),
+      String(hit.priority), up.id || (up.inlineObj ? JSON.stringify(up.inlineObj) : '—'), result.rewritten,
+      hit.effective.activePlugins.map(p => p.name + ' · P ' + p.priority).join(' → ') || '—',
+    ];
+  }
+  const left = values(online);
+  const right = values(candidate);
+  const plugins = (result: Simulation) => result.winner?.effective.activePlugins ?? [];
+  const changedPlugins = plugins(candidate).filter(p => {
+    const previous = plugins(online).find(other => other.name === p.name);
+    return previous && JSON.stringify(previous.effectiveCfg) !== JSON.stringify(p.effectiveCfg);
+  }).map(p => p.name);
+  if (changedPlugins.length) right[4] += ' · 参数变化 ' + changedPlugins.join('、');
+  return ['命中路由', '优先级', '转发 Upstream', '改写后 URI', '生效插件栈'].map((field, i) => ({
+    field, online: left[i], candidate: right[i], changed: left[i] !== right[i],
+  }));
 }

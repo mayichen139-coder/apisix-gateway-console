@@ -1,15 +1,13 @@
-import { DeleteOutlined, EditOutlined, EyeOutlined, HistoryOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Drawer, Input, Space, Table, Tag } from 'antd';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, Button, Input, Space, Table, Tag } from 'antd';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { credentialsPath, useApi, useResource, useResources } from '../api';
-import { Busy, Drift, EnvironmentBadge, JsonCode, LastOperatorCell, PageHeader, Panel, References, RequestError, TableSkeleton } from '../components/Common';
-import { MutationConfirmModal } from '../components/MutationConfirmModal';
-import type { ResourceChange } from '../components/MutationConfirmModal';
+import { useResources } from '../api';
+import { LastOperatorCell, PageHeader, Panel, RequestError, TableSkeleton } from '../components/Common';
 import { ResourceJsonDrawer } from '../components/ResourceJsonDrawer';
 import { useConsole } from '../context';
 import { historyPath } from '../navigation';
-import type { Items, NativeType, ResourceItem } from '../types';
+import type { NativeType, ResourceItem } from '../types';
 import { resourceNames } from '../types';
 import { label, object, str, strings } from '../utils/json';
 
@@ -22,21 +20,17 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
   const { envId, env, canWrite } = useConsole();
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState('');
-  const [editor, setEditor] = useState<string | null | undefined>(() =>
-    canWrite && params.get('edit') === 'all' ? params.get('item') ?? undefined : undefined);
-  const [showCredentials, setShowCredentials] = useState<string>();
-  const [change, setChange] = useState<ResourceChange>();
-  const [deleteId, setDeleteId] = useState<string>();
-  const detailId = deleteId ?? (editor ?? params.get('item') ?? '');
   const query = useResources(envId, type);
-  const detail = useResource(envId, type, detailId, Boolean(detailId));
   const title = resourceNames[type];
   const items = (query.data?.items ?? []).filter((item) => [item.id, label(item), str(item.value.desc), item.last_operator_name ?? '', item.last_operator_id ?? '', ...strings(item.value.snis)]
     .join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
-  function view(id?: string) {
+  function view(id?: string, edit = false) {
     const next = new URLSearchParams(params);
     next.set('env', envId);
-    next.delete('edit');
+    next.delete('credential');
+    next.delete('create');
+    if (edit) next.set('edit', 'all'); else next.delete('edit');
+    if (!id && edit) next.set('create', 'item');
     if (id) next.set('item', id); else next.delete('item');
     setParams(next, { replace: true });
   }
@@ -45,7 +39,7 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
   return <>
     <PageHeader title={title} trail={[{ label: groups[type] ?? '资源管理' }, { label: title }]}
       actions={<><Button icon={<ReloadOutlined aria-hidden="true"  />} loading={query.isFetching} onClick={() => void query.refetch()}>刷新</Button>
-        {canWrite && <Button type="primary" icon={<PlusOutlined aria-hidden="true"  />} onClick={() => setEditor(null)}>新建</Button>}</>} />
+        {canWrite && <Button type="primary" icon={<PlusOutlined aria-hidden="true"  />} onClick={() => view(undefined, true)}>新建</Button>}</>} />
     <div className="stack">
       {type === 'stream_routes' && mismatch.length > 0 && <Alert type="warning" showIcon
         message={`当前有 ${mismatch.length} 条 Stream 路由的端口不在环境监听端口（${ports}）中`} />}
@@ -69,69 +63,14 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
           } },
           { title: '引用', render: (_, item) => item.ref_count ?? '—' },
           { title: '最后操作人 / 时间', width: 168, render: (_, item) => <LastOperatorCell item={item} /> },
-          { title: '操作', fixed: 'right', width: canWrite ? 244 : 146, render: (_, item) => <Space wrap size={6}>
-            <Button size="small" type="text" icon={<EyeOutlined aria-hidden="true"  />} onClick={() => view(item.id)}>详情</Button>
-            {type === 'consumers' && <Button size="small" onClick={() => setShowCredentials(str(item.value.username, item.id))}>凭证</Button>}
-            <Link to={historyPath(type, item.id, envId)}><HistoryOutlined aria-hidden="true"  /> 历史</Link>
-            {canWrite && <><Button size="small" type="text" icon={<EditOutlined aria-hidden="true"  />} onClick={() => setEditor(item.id)}>编辑</Button>
-              <Button size="small" type="text" danger icon={<DeleteOutlined aria-hidden="true"  />} onClick={() => setDeleteId(item.id)}>删除</Button></>}
-          </Space> },
+          { title: '操作', fixed: 'right', width: canWrite ? 146 : 94, render: (_, item) => <div className="resource-actions">
+            <Button size="small" type="link" onClick={() => view(item.id)}>详情</Button>
+            {canWrite && <Button size="small" type="link" onClick={() => view(item.id, true)}>编辑</Button>}
+            <Link to={historyPath(type, item.id, envId)}>历史</Link>
+          </div> },
         ]} />}
       </div></Panel>
     </div>
-    <Drawer open={Boolean(params.get('item')) && editor === undefined && !deleteId} title={<Space wrap>{title} · 资源详情<EnvironmentBadge env={env} /></Space>}
-      width={600} onClose={() => view()} destroyOnHidden>
-      {detail.isLoading ? <Busy /> : detail.error ? <RequestError error={detail.error} retry={detail.refetch} /> : detail.data &&
-        <div className="stack"><h2>{label(detail.data)}</h2><Drift visible={detail.data.external_drift} /><References refs={detail.data.references} />
-          <JsonCode copy value={detail.data.value} /><Space wrap><Link to={historyPath(type, detail.data.id, envId)}>查看版本历史</Link>
-            {canWrite && <Button onClick={() => setEditor(detail.data?.id)}>编辑配置</Button>}</Space></div>}
-    </Drawer>
-    <Drawer open={Boolean(deleteId) && !change} title="删除前读取线上配置" width={540} onClose={() => setDeleteId(undefined)} destroyOnHidden>
-      {detail.isLoading ? <Busy /> : detail.error ? <RequestError error={detail.error} retry={detail.refetch} /> : detail.data &&
-        <div className="stack"><Drift visible={detail.data.external_drift} /><References refs={detail.data.references} />
-          <Button danger onClick={() => {
-            if (!detail.data) return;
-            setChange({ type, id: detail.data.id, value: detail.data.value, hash: detail.data.hash, method: 'DELETE' });
-          }}>检查并删除</Button></div>}
-    </Drawer>
-    <ResourceJsonDrawer open={editor !== undefined} type={type} item={editor === null ? undefined : detail.data}
-      loading={typeof editor === 'string' && detail.isLoading} error={typeof editor === 'string' ? detail.error : undefined}
-      onClose={() => setEditor(undefined)} onRequest={setChange} />
-    <MutationConfirmModal change={change} onClose={() => setChange(undefined)} onDone={() => {
-      if (change?.method === 'DELETE' && params.get('item') === change.id) view();
-      setEditor(undefined); setDeleteId(undefined);
-    }} />
-    {showCredentials && <CredentialsDrawer key={showCredentials} username={showCredentials} onClose={() => setShowCredentials(undefined)} />}
-  </>;
-}
-function CredentialsDrawer({ username, onClose }: { username: string; onClose: () => void }) {
-  const { env, envId, canWrite } = useConsole();
-  const query = useApi<Items<ResourceItem>>(credentialsPath(envId, username));
-  const [edit, setEdit] = useState<ResourceItem | 'new'>();
-  const [change, setChange] = useState<ResourceChange>();
-  return <>
-    <Drawer open width={660} title={<Space wrap>消费者凭证 · {username}<EnvironmentBadge env={env} /></Space>}
-      onClose={onClose} extra={canWrite && <Button type="primary" icon={<PlusOutlined aria-hidden="true"  />} onClick={() => setEdit('new')}>添加凭证</Button>}>
-      <div className="stack">
-        {query.error && <RequestError error={query.error} retry={query.refetch} />}
-        {query.isLoading ? <TableSkeleton columns={3} /> : <Table<ResourceItem> size="small" rowKey="id" scroll={{ x: 575 }} dataSource={query.data?.items ?? []} pagination={{ defaultPageSize: 20 }}
-          expandable={{ expandedRowRender: (item) => <JsonCode value={item.value} /> }}
-          columns={[
-            { title: '凭证 ID', dataIndex: 'id', render: (id) => <code>{id}</code> },
-            { title: '认证插件', render: (_, item) => Object.keys(object(item.value.plugins)).join(', ') || '—' },
-            { title: '操作', fixed: 'right', width: 178, render: (_, item) => <Space wrap>
-              <Link to={historyPath('credentials', username + '/' + item.id, envId)} onClick={onClose}>历史</Link>
-              {canWrite && <><Button size="small" onClick={() => setEdit(item)}>编辑</Button><Button size="small" danger
-                onClick={() => setChange({ type: 'credentials', method: 'DELETE', id: item.id, username, value: item.value, hash: item.hash })}>删除</Button></>}
-            </Space> },
-          ]} />}
-      </div>
-    </Drawer>
-    <ResourceJsonDrawer open={Boolean(edit)} item={edit === 'new' ? undefined : edit} type="credentials" username={username}
-      onClose={() => setEdit(undefined)}
-      onRequest={setChange} />
-    <MutationConfirmModal change={change} onClose={() => setChange(undefined)} onDone={() => {
-      setEdit(undefined); void query.refetch();
-    }} />
+    <ResourceJsonDrawer type={type} onClose={() => view()} />
   </>;
 }

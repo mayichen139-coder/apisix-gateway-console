@@ -1,82 +1,170 @@
-import { Alert, App, Button, Drawer, Space } from 'antd';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useConsole, useDirty } from '../context';
-import type { JsonObject, NativeType, ResourceItem } from '../types';
+import { Alert, Button, Drawer, Space, Tag } from 'antd';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { credentialsPath, queryClient, resourcePath, useApi, useResource } from '../api';
+import { useConsole } from '../context';
+import { historyPath } from '../navigation';
+import type { Items, JsonObject, NativeType, ResourceItem, ResourceType } from '../types';
 import { resourceNames } from '../types';
-import { errorText, label, parseObject, pretty, str } from '../utils/json';
-import type { ResourceChange } from './MutationConfirmModal';
-import { Busy, Drift, EnvironmentBadge, RequestError } from './Common';
+import { formatDate, label, listOrSingle, object, str } from '../utils/json';
+import { Busy, Drift, EnvironmentBadge, JsonCode, References, RequestError, ResourceLink } from './Common';
 import { TextField } from './EditorFields';
 import { JsonEditor } from './JsonEditor';
+import { MutationConfirmModal } from './MutationConfirmModal';
+import type { ResourceChange } from './MutationConfirmModal';
 import { useResourceSchema } from './PluginOrchestration';
+import { useResourceDraft } from './ResourceDraft';
 
-export function ResourceJsonDrawer({ open, type, item, loading, error, username, onClose, onRequest }: {
-  open: boolean; type: NativeType | 'credentials'; item?: ResourceItem; loading?: boolean; error?: unknown; username?: string;
-  onClose: () => void; onRequest: (change: ResourceChange) => void;
-}) {
-  const { modal } = App.useApp();
-  const dirty = useRef(false);
-  function close() {
-    if (!dirty.current) { onClose(); return; }
-    modal.confirm({ title: '关闭配置草稿？', okText: '关闭', cancelText: '继续编辑', autoFocusButton: 'cancel', onOk: onClose });
-  }
-  return <Drawer open={open} title={<DrawerTitle type={type} item={item} />} width={700} onClose={close}
-    maskClosable={false} destroyOnHidden>
-    {loading ? <Busy /> : error ? <RequestError error={error} /> : open && <ResourceJsonForm key={item?.id ?? 'new'} type={type}
-      item={item} username={username} dirtyRef={dirty} onClose={close} onRequest={onRequest} />}
-  </Drawer>;
-}
-function DrawerTitle({ type, item }: { type: NativeType | 'credentials'; item?: ResourceItem }) {
-  const { env } = useConsole();
-  return <Space wrap>{item ? '编辑 ' + label(item) : '新建 · ' + resourceNames[type]}<EnvironmentBadge env={env} /></Space>;
-}
-const starter: Partial<Record<NativeType | 'credentials', JsonObject>> = {
+const starter: Partial<Record<ResourceType, JsonObject>> = {
   stream_routes: { server_port: 9100 }, consumers: { username: '' }, credentials: { plugins: {} },
   consumer_groups: { plugins: {} }, plugin_configs: { plugins: {} }, plugin_metadata: {},
-  services: { name: '', plugins: {} }, global_rules: { plugins: {} }, protos: { content: '' },
-  ssls: { snis: [], cert: '', key: '' }, secrets: {},
+  global_rules: { plugins: {} }, protos: { content: '' }, ssls: { snis: [], cert: '', key: '' }, secrets: {},
 };
-function ResourceJsonForm({ type, item: live, username, dirtyRef, onClose, onRequest }: {
-  dirtyRef: React.RefObject<boolean>;
-  type: NativeType | 'credentials'; item?: ResourceItem; username?: string; onClose: () => void; onRequest: (change: ResourceChange) => void;
+
+export function ResourceJsonDrawer({ type, onClose }: { type: NativeType; onClose: () => void }) {
+  const { env, envId, canWrite } = useConsole();
+  const [params, setParams] = useSearchParams();
+  const id = params.get('item') ?? '';
+  const consumer = type === 'consumers' && !!id;
+  const credId = consumer ? params.get('credential') : null;
+  const creating = canWrite && (consumer ? params.get('create') === 'credential' : !id && params.get('create') === 'item');
+  const kind = credId || (consumer && creating) ? 'credentials' : type;
+  const detail = useResource(envId, type, id);
+  const path = credentialsPath(envId, id);
+  const credentials = useApi<Items<ResourceItem>>(path, consumer);
+  const list = credentials.data?.items ?? [];
+  const query = kind === 'credentials' ? credentials : detail;
+  const item = creating ? undefined : credId ? list.find(entry => entry.id === credId) : detail.data;
+  function select(target: string, child?: string, edit = false) {
+    const next = new URLSearchParams({ env: envId, item: target });
+    if (child) next.set('credential', child);
+    if (child === '') next.set('create', 'credential');
+    if (edit) next.set('edit', 'all');
+    setParams(next, { replace: true });
+  }
+  function saved(result?: ResourceItem) {
+    if (!result) {
+      if (kind === 'credentials') select(id);
+      else onClose();
+      return;
+    }
+    if (kind === 'credentials') {
+      queryClient.setQueryData([path], { items: [...list.filter(entry => entry.id !== result.id), result] });
+      select(id, result.id);
+    } else {
+      queryClient.setQueryData([resourcePath(envId, type, result.id)], result);
+      select(result.id);
+    }
+    if (kind === 'credentials' || id) void query.refetch();
+    else void queryClient.invalidateQueries({ queryKey: [resourcePath(envId, type, result.id)] });
+  }
+  return <Drawer open={!!id || creating} title={<Space wrap>{resourceNames[kind]}<EnvironmentBadge env={env} /></Space>}
+    width={700} onClose={onClose} maskClosable={false} destroyOnHidden
+    extra={kind === 'credentials' && <Button onClick={() => select(id)}>返回消费者</Button>}>
+    {id || creating ? !creating && !item ? query.isLoading ? <Busy /> :
+      <RequestError error={query.error ?? '资源不存在'} retry={query.refetch} /> :
+      <ResourceJsonForm key={JSON.stringify([kind, id, credId, creating])} type={kind} live={item} username={consumer ? id : undefined}
+        failed={!!query.error} onSaved={saved} onClose={onClose}>
+        {consumer && kind === 'consumers' && <div className="stack">
+          <div className="toolbar spread"><strong>凭证 · {credentials.isSuccess ? list.length : '—'}</strong>
+            {canWrite && <Button size="small" onClick={() => select(id, '', true)}>添加凭证</Button>}</div>
+          {credentials.error && <RequestError error={credentials.error} retry={credentials.refetch} />}
+          {list.map(entry => <div key={entry.id} className="toolbar spread">
+            <Button type="link" onClick={() => select(id, entry.id)}>{entry.id}</Button>
+            <span>{Object.keys(object(entry.value.plugins)).join('、')}</span>
+            {canWrite && <Button size="small" onClick={() => select(id, entry.id, true)}>编辑凭证</Button>}
+          </div>)}
+        </div>}
+      </ResourceJsonForm> : null}
+  </Drawer>;
+}
+
+function Summary({ type, item }: { type: ResourceType; item: ResourceItem }) {
+  const v = item.value;
+  const plugins = Object.entries(object(v.plugins)).filter(([, cfg]) => object(object(cfg)._meta).disable !== true);
+  return <>
+    {type === 'global_rules' && <Alert showIcon type="warning" message="全局规则影响所有匹配请求" />}
+    {type === 'plugin_metadata' && <Alert showIcon type="warning" message="影响同名插件的所有实例" />}
+    <dl className="route-facts">
+      <dt>ID</dt><dd><code>{item.id}</code></dd>
+      {type === 'ssls' && <>
+        <dt>SNI</dt><dd>{listOrSingle(v, 'snis', 'sni').join('、') || '—'}</dd>
+        <dt>有效期</dt><dd>{formatDate(v.validity_start ?? v.not_before)} 至 {formatDate(v.validity_end ?? v.not_after)}</dd>
+      </>}
+      {type === 'stream_routes' && <><dt>监听端口</dt><dd>{str(v.server_port, '任意')}</dd>
+        <dt>上游</dt><dd>{v.upstream_id ? <ResourceLink type="upstreams" id={str(v.upstream_id)} /> : v.upstream ? '内嵌上游' : '—'}</dd></>}
+      {type === 'secrets' && <><dt>提供方</dt><dd>{item.id.split('/')[0]}</dd></>}
+      {type === 'protos' && <><dt>Proto 定义</dt><dd>{str(v.content).match(/(?:service|message)\s+\w+/g)?.join('、') || '—'}</dd></>}
+      {type === 'plugin_metadata' && <><dt>配置项</dt><dd>{Object.keys(v).join('、')}</dd></>}
+      {v.group_id != null && <><dt>消费者分组</dt><dd><ResourceLink type="consumer_groups" id={str(v.group_id)} /></dd></>}
+      {['credentials', 'consumers', 'consumer_groups', 'plugin_configs', 'global_rules', 'stream_routes'].includes(type) &&
+        <><dt>生效插件</dt><dd>{plugins.length ? plugins.map(([name]) => <Tag key={name}>{name}</Tag>) : '—'}</dd></>}
+      <dt>引用关系</dt><dd><References refs={item.references} /></dd>
+    </dl>
+  </>;
+}
+
+function ResourceJsonForm({ type, live, username, failed, onSaved, onClose, children }: {
+  type: ResourceType; live?: ResourceItem; username?: string; failed: boolean; onSaved: (item?: ResourceItem) => void;
+  onClose: () => void; children: React.ReactNode;
 }) {
-  const [item] = useState(live);
-  const { canWrite } = useConsole();
-  const schema = useResourceSchema(type);
-  const [id, setId] = useState(item?.id ?? '');
-  const [text, setText] = useState(() => pretty(item?.value ?? starter[type] ?? {}));
+  const { canWrite, envId } = useConsole();
+  const [params] = useSearchParams();
+  const [editing, setEditing] = useState(!live || canWrite && params.has('edit'));
+  const [base, setBase] = useState(live);
+  const [mutation, setMutation] = useState<ResourceChange>();
   const [error, setError] = useState('');
-  const current = pretty(item?.value ?? starter[type] ?? {});
-  const dirty = text !== current || id !== (item?.id ?? '');
+  const schema = useResourceSchema(type);
+  const draft = useResourceDraft(base?.value ?? starter[type] ?? {}, base?.id ?? '');
+  const key = type === 'consumers' ? 'username' : 'id';
+  const credential = type === 'credentials';
   useEffect(() => {
-    dirtyRef.current = dirty;
-    return () => { dirtyRef.current = false; };
-  }, [dirty, dirtyRef]);
-  useDirty(dirty);
-  const parsed = useMemo(() => { try { return parseObject(text); } catch { return undefined; } }, [text]);
+    if (!draft.dirty && !mutation && live && base?.hash !== live.hash) {
+      setBase(live);
+      draft.reset(live.value, live.id);
+    }
+  }, [live, base, draft.dirty, mutation]);
   function submit() {
-    try {
-      if (!canWrite) return;
-      const value = parseObject(text);
-      const key = type === 'consumers' ? 'username' : 'id';
-      const target = id.trim() || str(value[key]).trim();
-      if (!target) throw new Error(type === 'consumers' ? '请输入消费者用户名' : '请输入资源 ID');
-      if (value[key] !== undefined && value[key] !== '' && str(value[key]) !== target) throw new Error(`JSON 中的 ${key} 必须与目标 ID 相同`);
-      if (type === 'credentials' && !username) throw new Error('缺少父消费者用户名');
-      if (type === 'consumers') value.username = target;
-      setError('');
-      onRequest({ type, id: target, value, method: 'PUT', hash: item?.hash, create: !item, username });
-    } catch (cause) { setError(errorText(cause)); }
+    if (!canWrite || failed || draft.parseError) return;
+    const value = { ...draft.doc };
+    const target = draft.id.trim() || str(value[key]).trim();
+    if (!target) return setError('请输入' + (type === 'consumers' ? '消费者用户名' : '资源 ID'));
+    if (value[key] !== undefined && value[key] !== '' && str(value[key]) !== target) return setError('JSON 中的 ' + key + ' 与目标 ID 不一致');
+    if (type === 'consumers') value.username = target;
+    setError('');
+    setMutation({ type, id: target, value, method: 'PUT', hash: base?.hash, create: !base, username });
   }
   return <div className="stack">
-    <Drift visible={item?.external_drift} />
-    {type === 'credentials' && <Alert type="info" showIcon message={`Consumer · ${username}`} />}
-    {!item && <TextField label={type === 'consumers' ? '消费者用户名' : type === 'secrets' ? '资源 ID（例如 vault/my-secret）' : '资源 ID'}
-      value={id} onChange={(value) => setId(value ?? '')} placeholder={str(parsed?.[type === 'consumers' ? 'username' : 'id'])} />}
-    <JsonEditor value={text} label={resourceNames[type] + ' JSON 配置'} schema={schema.data} onChange={canWrite ? setText : undefined} />
-    {error && <Alert type="error" showIcon message={error} />}
-    <div className="toolbar spread"><span className="muted">{dirty ? '有未保存的草稿' : '配置 JSON'}{parsed ? '' : ' · 语法错误'}</span>
-      <Space><Button onClick={onClose}>取消</Button><Button type="primary" onClick={submit} disabled={!canWrite || !parsed}>
-        {type === 'credentials' ? '预览并保存凭证' : 'Dry-Run 校验并保存'}</Button></Space></div>
+    {live && <div className="toolbar spread"><strong>{label(live)}</strong>
+      <Space wrap>
+        <Link to={historyPath(type, credential ? username + '/' + live.id : live.id, envId)}>历史</Link>
+        {canWrite && <Button onClick={() => setEditing(!editing)}>{editing ? '查看摘要' : '编辑配置'}</Button>}
+        {canWrite && !editing && <Button danger disabled={draft.dirty || failed}
+          onClick={() => setMutation({ type, username, id: live.id, method: 'DELETE', value: live.value, hash: live.hash })}>删除</Button>}
+      </Space></div>}
+    <Drift visible={live?.external_drift} />
+    {failed && <Alert showIcon type="error" message="线上配置读取失败" />}
+    {draft.dirty && <Tag color="orange">未保存草稿</Tag>}
+    {credential && <strong>Consumer · {username}</strong>}
+    {live && !editing ? <>
+      <Summary type={type} item={live} />{children}
+      <JsonCode copy value={live.value} />
+    </> : <>
+      {!live && <TextField label={type === 'consumers' ? '消费者用户名' : type === 'secrets' ? '资源 ID（例如 vault/my-secret）' : '资源 ID'}
+        value={draft.id} onChange={v => draft.setId(v ?? '')} placeholder={str(draft.doc[key])} />}
+      <JsonEditor value={draft.text} label={resourceNames[type] + ' JSON 配置'} schema={schema.data} onChange={canWrite ? draft.updateText : undefined} />
+      {(draft.parseError || error) && <Alert type="error" showIcon message={draft.parseError || error} />}
+      <Space wrap><Button onClick={onClose}>取消</Button>
+        <Button type="primary" onClick={submit} disabled={!canWrite || failed || !!draft.parseError}>
+          {credential ? '预览并保存凭证' : 'Dry-Run 校验并保存'}</Button></Space>
+    </>}
+    <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} onDone={({ item, deleted }) => {
+      if (deleted) { onSaved(); return; }
+      if (!item) return;
+      setBase(item);
+      draft.reset(item.value, item.id);
+      setEditing(false);
+      onSaved(item);
+    }} />
   </div>;
 }

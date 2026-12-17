@@ -65,17 +65,17 @@ export function RouteSections({ draft, creating, items, context, effective, edit
         <div className="columns two">
           {creating ? <RouteId draft={draft} items={items} /> :
             <div className="field"><strong>路由 ID</strong><code>{id}</code></div>}
-          <TextField label="名称 name" value={doc.name} onChange={(value) => draft.set('name', value)} />
+          <TextField path="name" label="名称 name" value={doc.name} onChange={(value) => draft.set('name', value)} />
           <div className="stack priority-field">
-            <NumberField label="优先级 priority" value={doc.priority} onChange={(value) => draft.set('priority', value)} />
+            <NumberField path="priority" label="优先级 priority" value={doc.priority} onChange={(value) => draft.set('priority', value)} />
             <Space wrap aria-label="优先级预设">{[0, 10, 50, 100].map((priority) => <Button size="small" key={priority}
               aria-pressed={num(doc.priority) === priority} type={num(doc.priority) === priority ? 'primary' : 'default'}
               onClick={() => draft.set('priority', priority)}>{priority}</Button>)}</Space>
           </div>
-          <Field label="路由状态">{(id) => <Segmented id={id} aria-label="路由状态" value={doc.status === 0 ? 0 : 1}
+          <Field path="status" label="路由状态">{(id) => <Segmented id={id} aria-label="路由状态" value={doc.status === 0 ? 0 : 1}
             options={[{ value: 1, label: '启用' }, { value: 0, label: '停用' }]} onChange={(value) => draft.set('status', value)} />}</Field>
         </div>
-        <TextField label="描述 desc" value={doc.desc} multiline onChange={(value) => draft.set('desc', value)} />
+        <TextField path="desc" label="描述 desc" value={doc.desc} multiline onChange={(value) => draft.set('desc', value)} />
         <Advanced doc={doc} fields={['labels']} invalid={draft.invalidFields.includes('labels')}>
           <KeyValueBuilder value={doc.labels} onChange={(value) => draft.set('labels', value)} onInvalid={(invalid) => draft.markInvalid('labels', invalid)} />
         </Advanced>
@@ -95,18 +95,18 @@ export function RouteSections({ draft, creating, items, context, effective, edit
             draft.set('uris', !single && values.length ? values : undefined);
           }} />
         <div className="columns two">
-          <TagsField label="Host / Hosts（留空继承）" value={listOrSingle(doc, 'hosts', 'host')} onChange={(value) => {
+          <TagsField path="hosts" label="Host / Hosts（留空继承）" value={listOrSingle(doc, 'hosts', 'host')} onChange={(value) => {
             const single = typeof doc.host === 'string' && value?.length === 1;
             draft.set('host', single ? value[0] : undefined); draft.set('hosts', single ? undefined : value);
           }} />
         </div>
         <MethodPicker value={doc.methods} onChange={(value) => draft.set('methods', value)} />
         <Advanced doc={doc} fields={matchFields} invalid={invalid}>
-          <TagsField label="客户端 IP / CIDR" value={listOrSingle(doc, 'remote_addrs', 'remote_addr')} onChange={(value) => {
+          <TagsField path="remote_addrs" label="客户端 IP / CIDR" value={listOrSingle(doc, 'remote_addrs', 'remote_addr')} onChange={(value) => {
             const single = typeof doc.remote_addr === 'string' && value?.length === 1;
             draft.set('remote_addr', single ? value[0] : undefined); draft.set('remote_addrs', single ? undefined : value);
           }} />
-          <TextField label="filter_func" multiline value={doc.filter_func} onChange={value => draft.set('filter_func', value)} />
+          <TextField path="filter_func" label="filter_func" multiline value={doc.filter_func} onChange={value => draft.set('filter_func', value)} />
           <VarsBuilder value={doc.vars} onChange={(value) => draft.set('vars', value)} />
         </Advanced>
       </div> :
@@ -129,14 +129,14 @@ export function RouteId({ draft, items }: { draft: ResourceDraft; items: Resourc
     draft.setId(resolved);
     if (doc.id !== undefined) draft.set('id', resolved);
   }
-  return <Field label="目标路由 ID">{(inputId) => <div className="toolbar">
+  return <Field path="id" label="目标路由 ID">{(inputId) => <div className="toolbar">
     <Input id={inputId} className="grow mono" value={draft.id} placeholder={str(doc.id) || '例如 orders-v1'}
       onChange={(event) => draft.setId(event.target.value)} />
     <Button onClick={generateId} disabled={Boolean(draft.parseError)}>自动生成</Button>
   </div>}</Field>;
 }
 
-function ForwardEditor({ draft, context }: { draft: ResourceDraft; context: Context }) {
+export function ForwardEditor({ draft, context, service }: { draft: ResourceDraft; context: Pick<Context, 'services' | 'upstreams' | 'configs'>; service?: boolean }) {
   const doc = draft.doc;
   const [awaitingUpstream, setAwaitingUpstream] = useState(false);
   const [inlineDraft, setInlineDraft] = useState<{ text: string; error?: string }>();
@@ -169,20 +169,20 @@ function ForwardEditor({ draft, context }: { draft: ResourceDraft; context: Cont
   }
   return <div className="stack">
     <div className="columns two">
-      <ChoiceField label="Service 引用 service_id" value={doc.service_id} options={optionsFor(context.services)}
-        onChange={(value) => draft.set('service_id', value)} placeholder="选择公共 Service" />
-      <ChoiceField label="WebSocket" value={doc.enable_websocket === undefined ? 'inherit' : String(doc.enable_websocket)}
-        options={[{ value: 'inherit', label: '继承 Service 或默认关闭' }, { value: 'true', label: '显式启用' }, { value: 'false', label: '显式关闭' }]}
+      {!service && <ChoiceField path="service_id" label="Service 引用 service_id" value={doc.service_id} options={optionsFor(context.services)}
+        onChange={(value) => draft.set('service_id', value)} placeholder="选择公共 Service" />}
+      <ChoiceField path="enable_websocket" label="WebSocket" value={doc.enable_websocket === undefined ? 'inherit' : String(doc.enable_websocket)}
+        options={[{ value: 'inherit', label: service ? '默认关闭' : '继承 Service 或默认关闭' }, { value: 'true', label: '显式启用' }, { value: 'false', label: '显式关闭' }]}
         required onChange={(value) => draft.set('enable_websocket', value === 'inherit' ? undefined : value === 'true')} />
-      <ChoiceField label="公共插件配置 plugin_config_id" value={doc.plugin_config_id} options={optionsFor(context.configs)}
-        onChange={(value) => draft.set('plugin_config_id', value)} placeholder="选择公共插件配置" />
+      {!service && <ChoiceField path="plugin_config_id" label="公共插件配置 plugin_config_id" value={doc.plugin_config_id} options={optionsFor(context.configs)}
+        onChange={(value) => draft.set('plugin_config_id', value)} placeholder="选择公共插件配置" />}
     </div>
-    <Field label="上游目标模式">{(id) => <Segmented id={id} aria-label="上游目标模式" className="upstream-mode"
+    <Field path="target" label="上游目标模式">{(id) => <Segmented id={id} aria-label="上游目标模式" className="upstream-mode"
       value={upstreamMode} onChange={selectUpstreamMode} options={[
-        { value: 'inherit', label: '继承 Service / 无上游' }, { value: 'reference', label: '引用已有 Upstream' },
+        { value: 'inherit', label: service ? '无上游' : '继承 Service / 无上游' }, { value: 'reference', label: '引用已有 Upstream' },
         { value: 'inline', label: '内嵌 Upstream' },
       ]} />}</Field>
-    {upstreamMode === 'reference' && <ChoiceField label="Upstream 引用 upstream_id" value={doc.upstream_id}
+    {upstreamMode === 'reference' && <ChoiceField path="upstream_id" label="Upstream 引用 upstream_id" value={doc.upstream_id}
       options={optionsFor(context.upstreams)} required placeholder="选择已配置的 Upstream"
       onChange={(value) => {
         setAwaitingUpstream(!value);
@@ -190,7 +190,7 @@ function ForwardEditor({ draft, context }: { draft: ResourceDraft; context: Cont
         draft.set('upstream', undefined);
         draft.markInvalid('upstream_id', !value);
       }} />}
-    {upstreamMode === 'inline' && <div className="stack">
+    {upstreamMode === 'inline' && <div className="stack" data-field="upstream">
       <div className="toolbar spread"><strong>内嵌 Upstream JSON</strong>
         <Button size="small" onClick={() => updateInline(pretty({ type: 'roundrobin', scheme: 'http', nodes: { '127.0.0.1:8080': 1 } }))}>填入标准 RoundRobin 模板</Button></div>
       <JsonEditor value={inlineDraft?.text ?? pretty(doc.upstream)} onChange={updateInline} height={280} label="内嵌 Upstream JSON" />
@@ -199,7 +199,7 @@ function ForwardEditor({ draft, context }: { draft: ResourceDraft; context: Cont
     <div className="field" role="group" aria-label="上游超时">
       <strong>超时配置（秒）</strong>
       <div className="timeout-fields">{[['connect', '连接 connect'], ['send', '发送 send'], ['read', '读取 read']].map(([key, label]) => (
-        <NumberField key={key} label={label} value={timeout[key]} onChange={(value) => {
+        <NumberField key={key} path={'timeout.' + key} label={label} value={timeout[key]} onChange={(value) => {
           const next = change(timeout, key, value);
           draft.set('timeout', Object.keys(next).length ? next : undefined);
         }} />
@@ -285,7 +285,7 @@ function ForwardFacts({ doc, effective, unknown }: { doc: JsonObject; effective:
     {unknown ? <><dt>生效配置</dt><dd>未知</dd></> : <>
     <dt>生效 Upstream</dt><dd><UpstreamLink upstream={effective.upstream} /></dd>
     <dt>WebSocket</dt><dd><Space wrap><Tag color={ws.value ? 'green' : 'default'}>{ws.value ? '启用' : '关闭'}</Tag>
-      <SourceBadge source={ws.sourceType}>{ws.sourceLabel}</SourceBadge></Space></dd>
+      {ws.sourceType !== 'none' && <SourceBadge source={ws.sourceType}>{ws.sourceLabel}</SourceBadge>}</Space></dd>
     <dt>超时</dt><dd><div className="route-timeouts">{fields.map(([key, name]) => <div key={key}>
       <span className="muted">{name}</span><strong className="mono">{typeof timeout[key] === 'number' ? `${timeout[key]}s` : '默认 60s'}</strong>
     </div>)}</div></dd>

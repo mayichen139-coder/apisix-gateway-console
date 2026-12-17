@@ -20,8 +20,7 @@ import { ServicesPage } from './pages/ServicesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SimulatorPage } from './pages/SimulatorPage';
 import { SnapshotsPage } from './pages/SnapshotsPage';
-import { UpstreamDetailPage } from './pages/UpstreamDetailPage';
-import { UpstreamEditorPage } from './pages/UpstreamEditorPage';
+import { LegacyUpstreamEditor, UpstreamDetailPage } from './pages/UpstreamDetailPage';
 import { UpstreamsPage } from './pages/UpstreamsPage';
 import type { NativeType } from './types';
 
@@ -46,11 +45,12 @@ const router = createBrowserRouter([{ path: '/', element: <App />,
   { path: 'routes/edit/:id', element: <LegacyRouteEditor /> },
   { path: 'routes/new', element: <RouteDetailPage /> },
   { path: 'services', element: <ServicesPage /> },
+  { path: 'services/new', element: <ServiceDetailPage /> },
   { path: 'services/detail/:id', element: <ServiceDetailPage /> },
   { path: 'upstreams', element: <UpstreamsPage /> },
   { path: 'upstreams/detail/:id', element: <UpstreamDetailPage /> },
-  { path: 'upstreams/edit/:id', element: <UpstreamEditorPage /> },
-  { path: 'upstreams/new', element: <UpstreamEditorPage /> },
+  { path: 'upstreams/edit/:id', element: <LegacyUpstreamEditor /> },
+  { path: 'upstreams/new', element: <UpstreamDetailPage /> },
   ...generic.map((type) => ({ path: paths[type], element: <GenericResourcePage key={type} type={type} /> })),
   { path: 'plugins', element: <PluginCatalogPage key="catalog" /> },
   { path: 'templates', element: <PluginCatalogPage key="templates" initialTab="templates" /> },

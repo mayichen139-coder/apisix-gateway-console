@@ -6,43 +6,43 @@ import type { Json, JsonObject } from '../types';
 import { array, object, pretty, str, strings } from '../utils/json';
 
 export type SetField = (key: string, value: Json | undefined) => void;
-export function Field({ label, children, hint }: { label: string; children: (id: string) => ReactNode; hint?: string }) {
+export function Field({ path, label, children, hint }: { path?: string; label: string; children: (id: string) => ReactNode; hint?: string }) {
   const id = useId();
-  return <div className="field"><label htmlFor={id}>{label}</label>{children(id)}{hint && <small className="muted">{hint}</small>}</div>;
+  return <div className="field" data-field={path}><label htmlFor={id}>{label}</label>{children(id)}{hint && <small className="muted">{hint}</small>}</div>;
 }
-export function TextField({ label, value, onChange, multiline, placeholder }: {
-  label: string; value?: Json; onChange: (value: string | undefined) => void; multiline?: boolean; placeholder?: string;
+export function TextField({ path, label, value, onChange, multiline, placeholder }: {
+  path?: string; label: string; value?: Json; onChange: (value: string | undefined) => void; multiline?: boolean; placeholder?: string;
 }) {
-  return <Field label={label}>{(id) => multiline ?
+  return <Field path={path} label={label}>{(id) => multiline ?
     <Input.TextArea id={id} value={str(value)} onChange={(event) => onChange(event.target.value || undefined)} rows={3} placeholder={placeholder} /> :
     <Input id={id} value={str(value)} onChange={(event) => onChange(event.target.value || undefined)} placeholder={placeholder} />}</Field>;
 }
-export function NumberField({ label, value, onChange, min, max }: {
-  label: string; value?: Json; onChange: (value: number | undefined) => void; min?: number; max?: number;
+export function NumberField({ path, label, value, onChange, min, max }: {
+  path?: string; label: string; value?: Json; onChange: (value: number | undefined) => void; min?: number; max?: number;
 }) {
-  return <Field label={label}>{(id) => <InputNumber id={id} value={typeof value === 'number' ? value : null} min={min} max={max} onChange={(next) => onChange(next ?? undefined)} />}</Field>;
+  return <Field path={path} label={label}>{(id) => <InputNumber id={id} value={typeof value === 'number' ? value : null} min={min} max={max} onChange={(next) => onChange(next ?? undefined)} />}</Field>;
 }
-export function ChoiceField({ label, value, options, onChange, placeholder, required = false }: {
-  label: string; value?: Json; options: (string | { label: string; value: string })[];
+export function ChoiceField({ path, label, value, options, onChange, placeholder, required = false }: {
+  path?: string; label: string; value?: Json; options: (string | { label: string; value: string })[];
   onChange: (value: string | undefined) => void; placeholder?: string; required?: boolean;
 }) {
   const choices = options.map((option) => typeof option === 'string' ? { label: option, value: option } : option);
   const selected = str(value) || undefined;
   if (selected && !choices.some((choice) => choice.value === selected)) choices.push({ label: selected + '（当前值）', value: selected });
-  return <Field label={label}>{(id) => <Select id={id} value={selected} onChange={onChange} options={choices}
+  return <Field path={path} label={label}>{(id) => <Select id={id} value={selected} onChange={onChange} options={choices}
     allowClear={!required} placeholder={placeholder} showSearch optionFilterProp="label" />}</Field>;
 }
-export function TagsField({ label, value, options = [], onChange }: {
-  label: string; value?: Json; options?: string[]; onChange: (value: string[] | undefined) => void;
+export function TagsField({ path, label, value, options = [], onChange }: {
+  path?: string; label: string; value?: Json; options?: string[]; onChange: (value: string[] | undefined) => void;
 }) {
-  return <Field label={label}>{(id) => <Select id={id} mode="tags" value={strings(value)} options={options.map((entry) => ({ value: entry }))}
+  return <Field path={path} label={label}>{(id) => <Select id={id} mode="tags" value={strings(value)} options={options.map((entry) => ({ value: entry }))}
     onChange={(entries) => onChange(entries.length ? entries : undefined)} tokenSeparators={[',']} placeholder="输入后按 Enter" />}</Field>;
 }
 export function ToggleField({ label, value, onChange }: { label: string; value?: Json; onChange: (value: boolean) => void }) {
   return <Field label={label}>{(id) => <Switch id={id} checked={value === true} onChange={onChange} />}</Field>;
 }
-export function JsonField({ label, value, onChange, onInvalid }: {
-  label: string; value?: Json; onChange: (value: Json | undefined) => void; onInvalid?: (invalid: boolean) => void;
+export function JsonField({ path, label, value, onChange, onInvalid }: {
+  path?: string; label: string; value?: Json; onChange: (value: Json | undefined) => void; onInvalid?: (invalid: boolean) => void;
 }) {
   const formatted = value === undefined ? '' : pretty(value);
   const [text, setText] = useState(formatted);
@@ -52,7 +52,7 @@ export function JsonField({ label, value, onChange, onInvalid }: {
     setText(formatted);
     setError('');
   }, [formatted, label]);
-  return <Field label={label}>{(id) => <>
+  return <Field path={path} label={label}>{(id) => <>
     <Input.TextArea id={id} data-json-field={label} className="mono" rows={4} value={text} status={error ? 'error' : undefined} spellCheck={false}
       onChange={(event) => {
         const next = event.target.value;
@@ -82,7 +82,7 @@ export function MethodPicker({ value, onChange }: { value?: Json; onChange: (val
       onChange(next.length ? next : undefined);
     }}>{method}</button>;
   });
-  return <div className="field" role="group" aria-label="HTTP 方法">
+  return <div className="field" role="group" aria-label="HTTP 方法" data-field="methods">
     <strong>HTTP 方法</strong>
     <Space wrap>
       <Button size="small" aria-pressed={!current.length} type={current.length ? 'default' : 'primary'} onClick={() => onChange()}>全部方法（不限）</Button>
@@ -100,7 +100,7 @@ export function UriListField({ values, onChange }: { values: string[]; onChange:
   const pasted = [...new Set((batch ?? '').split(/[\r\n,]+/).map((value) => value.trim()).filter(Boolean))];
   const invalid = pasted.filter((value) => !value.startsWith('/'));
   const pathsId = useId();
-  return <div className="field" role="group" aria-label="匹配 URI">
+  return <div className="field" role="group" aria-label="匹配 URI" data-field="uri">
     <div className="toolbar spread"><strong>匹配 URI</strong><span className="muted">{values.length} 条路径</span></div>
     <div className="uri-editor-list">{values.map((uri, index) => {
       const valid = uri.startsWith('/') && values.indexOf(uri) === index;
@@ -149,7 +149,7 @@ export function KeyValueBuilder({ value, onChange, onInvalid }: {
     onInvalid(invalid);
     if (!invalid) onChange(next.length ? Object.fromEntries(next.map(([key, label]) => [key.trim(), label])) : undefined);
   }
-  return <div className="field" role="group" aria-label="路由标签">
+  return <div className="field" role="group" aria-label="标签" data-field="labels">
     <strong>标签 labels</strong>
     {entries.map(([key, value], index) => <div className="key-value-row" key={index}>
       <Input aria-label={`标签键 ${index + 1}`} placeholder="标签键" value={key}
@@ -210,13 +210,13 @@ export function VarsBuilder({ value, onChange }: { value?: Json; onChange: (next
         {depth < 6 && <Button size="small" icon={<PlusOutlined aria-hidden="true"  />} onClick={() => update([...items, ['OR', newCondition]])}>添加 OR 分组</Button>}</Space>
     </div>;
   }
-  return <div className="field"><strong>高级匹配条件 vars</strong>
+  return <div className="field" data-field="vars"><strong>高级匹配条件 vars</strong>
     {array(value).length > 0 && <div aria-hidden="true" className="vars-row vars-header"><span>变量名</span><span>运算符</span><span>匹配值</span></div>}
     {rows(array(value), (next) => onChange(next.length ? next : undefined), 0)}</div>;
 }
 
 export function pluginField(field: string, label: string, doc: JsonObject, set: SetField, kind: 'text' | 'number' | 'tags' | 'boolean' = 'text') {
-  const props = { label, value: doc[field], onChange: (value: Json | undefined) => set(field, value) };
+  const props = { path: field, label, value: doc[field], onChange: (value: Json | undefined) => set(field, value) };
   if (kind === 'number') return <NumberField key={field} {...props} />;
   if (kind === 'tags') return <TagsField key={field} {...props} />;
   if (kind === 'boolean') return <ToggleField key={field} {...props} />;

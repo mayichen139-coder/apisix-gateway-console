@@ -1,6 +1,6 @@
-import catalog from '../data/plugins-3.15.json';
+import catalog from '../data/plugins-3.15.json' with { type: 'json' };
 import type { Json, JsonObject, Plugin, ResourceItem } from '../types';
-import { listOrSingle, object, str, num, pretty } from './json';
+import { listOrSingle, object, str, num, pretty } from './json.ts';
 
 export const basePlugins: Plugin[] = catalog;
 const httpDefaults = new Map(basePlugins.filter((plugin) => plugin.subsystem === 'http').map((plugin) => [plugin.name, plugin]));

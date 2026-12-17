@@ -253,7 +253,7 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
               <Panel className="resource-result"><Result icon={<ClusterOutlined />} title="尚未接入 APISIX 集群"
                 subTitle="添加一个或多个 Apache APISIX Admin API 环境，即可开始管理路由、服务、上游与版本快照。"
                 extra={canOpenPage(user, '/settings/environments') && <Button type="primary" onClick={() => navigate('/settings/environments')}>接入首个 APISIX 集群</Button>} /></Panel> :
-              <div className="page-stage" key={pageKey}>
+              <div className="page-stage" key={location.pathname.endsWith('/new') ? pageKey : JSON.stringify([envId, location.pathname])}>
                 <Suspense fallback={<PageSkeleton path={location.pathname} />}><Outlet /></Suspense>
               </div>}
         </main>

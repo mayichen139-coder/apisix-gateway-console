@@ -11,18 +11,19 @@ export const paths: Record<ResourceType, string> = {
 export const hasDetail = (type: ResourceType) => ['routes', 'services', 'upstreams'].includes(type);
 type DeepLink = { tab?: string; section?: string; plugin?: string; edit?: string };
 export const detailPath = (type: ResourceType, id: string, env: string, options: DeepLink = {}) =>
-  hasDetail(type) ? withQuery(paths[type] + '/detail/' + segment(id), { env, ...options }) :
+  type === 'credentials' && id.includes('/') ? withQuery(paths.consumers, {
+    env, item: id.split('/')[0], credential: id.split('/')[1], ...options,
+  }) : hasDetail(type) ? withQuery(paths[type] + '/detail/' + segment(id), { env, ...options }) :
     withQuery(paths[type] ?? '/snapshots', { env, item: id, ...options });
 export const editPath = (type: ResourceType, env: string, id?: string, clone?: string) => {
   if (!id) return withQuery(paths[type] + '/new', { env, clone });
-  return type === 'upstreams' ? withQuery(paths[type] + '/edit/' + segment(id), { env }) :
-    detailPath(type, id, env, { edit: 'all' });
+  return detailPath(type, id, env, { edit: 'all' });
 };
 
 export function resourceKey(location: { pathname: string; search: string }, fallbackEnv: string) {
   const params = new URLSearchParams(location.search);
   const target = location.pathname.endsWith('/new') ? params.get('clone') : params.get('item');
-  return JSON.stringify([params.get('env') ?? fallbackEnv, location.pathname, target]);
+  return JSON.stringify([params.get('env') ?? fallbackEnv, location.pathname, target, params.get('credential'), params.get('create')]);
 }
 export const historyPath = (type?: ResourceType, id?: string, envId?: string, version?: string) =>
   withQuery('/snapshots', { resource_type: type, resource_id: id, env: envId, version });

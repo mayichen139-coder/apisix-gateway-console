@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { queryClient, resourcePath, useResource, useResources, withQuery } from '../api';
 import { EnvironmentBadge, JsonCode, PageHeader, Panel, PluginPill, References, ResourceId, ResourceLink, ResourcePageState, SourceBadge, UpstreamLink } from '../components/Common';
+import { DraftIssues, focusField, issueSection } from '../components/DraftIssues';
 import { JsonEditor } from '../components/JsonEditor';
 import { MutationConfirmModal } from '../components/MutationConfirmModal';
 import type { ResourceChange } from '../components/MutationConfirmModal';
@@ -126,9 +127,9 @@ function Workspace({ live, creating, failed, reload }: {
     [doc, id, routes.data, routes.isSuccess, context.services, unknown]);
   const stale = !creating && live?.hash !== base?.hash;
   const errors = [
-    ...(!id ? ['请填写路由 ID'] : []),
-    ...(creating && items.some(item => item.id === id) ? ['路由 ID 已存在'] : []),
-    ...(doc.id !== undefined && str(doc.id) !== id ? ['JSON 中的 id 与目标路由 ID 不一致'] : []),
+    ...(!id ? [{ path: 'id', message: '请填写路由 ID' }] : []),
+    ...(creating && items.some(item => item.id === id) ? [{ path: 'id', message: '路由 ID 已存在' }] : []),
+    ...(doc.id !== undefined && str(doc.id) !== id ? [{ path: 'json', message: 'JSON 中的 id 与目标路由 ID 不一致' }] : []),
     ...(!unavailable ? localRouteIssues(doc, context.services, context.upstreams, context.configs) : []),
   ];
   const back = withQuery(paths.routes, { env: envId });
@@ -143,9 +144,19 @@ function Workspace({ live, creating, failed, reload }: {
   function toggle(key: Section, open: boolean) {
     setEditing(old => open ? [...new Set([...old, key])] : old.filter(entry => entry !== key));
   }
+  function locate(path: string) {
+    if (path.startsWith('plugins.')) draft.setFocusPlugin({ name: path.split('.')[1] });
+    const target = issueSection(path);
+    if (target === 'json') selectTab('json');
+    else {
+      selectTab('config');
+      toggle(target as Section, true);
+    }
+    focusField(path);
+  }
   function submit() {
     setTried(true);
-    if (!canWrite || invalid || errors.length || unknown || stale || failed || !routes.isSuccess) return;
+    if (!canWrite || invalid || errors.length || unknown || failed || !routes.isSuccess) return;
     setMutation({ type: 'routes', id, method: 'PUT', value: doc, create: creating, hash: creating ? undefined : base?.hash });
   }
   const simulation = useMemo<ResourceItem>(() => ({
@@ -179,14 +190,14 @@ function Workspace({ live, creating, failed, reload }: {
     <div className="stack">
       {!creating && live?.external_drift && <Alert showIcon type="warning" message="线上配置存在外部变更"
         action={<Button size="small" disabled={invalid} onClick={() => selectTab('versions')}>查看版本</Button>} />}
-      {stale && <Alert showIcon type="warning" message="线上版本已变化，请核对草稿" />}
+      {stale && <Alert showIcon type="warning" message="线上版本已变化，已保留本地草稿" action={<Button disabled={invalid || unknown || failed} onClick={submit}>审查冲突</Button>} />}
       {failed && <Alert showIcon type="error" message="线上配置加载失败" action={<Button size="small" onClick={() => void reload()}>重试</Button>} />}
       {context.errors.length > 0 && <Alert type="warning" showIcon message="关联资源加载失败，继承状态未知"
         action={<Button size="small" onClick={() => void context.retry()}>重试</Button>} />}
       {routes.error && <Alert type="warning" showIcon message="路由索引加载失败，冲突状态未知"
         action={<Button size="small" onClick={() => void routes.refetch()}>重试</Button>} />}
       {missing.length > 0 && <Alert showIcon type="error" message={'引用未找到 · ' + missing.join('、')}
-        action={<Button size="small" onClick={() => { selectTab('config'); requestAnimationFrame(() => document.getElementById('route-forward')?.scrollIntoView()); }}>定位</Button>} />}
+        action={<Button size="small" disabled={invalid} onClick={() => locate(errors.find(e => e.path.endsWith('_id'))?.path ?? 'service_id')}>定位</Button>} />}
       {conflicts.length > 0 && <Alert type="warning" showIcon message={<Space wrap>匹配可能重叠
         {conflicts.map(item => <ResourceLink key={item.id} type="routes" id={item.id}>{label(item)}</ResourceLink>)}</Space>} />}
       <Tabs activeKey={tab} onChange={selectTab} items={[
@@ -222,16 +233,21 @@ function Workspace({ live, creating, failed, reload }: {
     </div>
     {canWrite && (creating || draft.dirty) ? <div className="editor-actions">
       <EnvironmentBadge env={env} /><strong>{changed} 项改动</strong>
-      {invalid && <span role="alert" className="text-error">{draft.parseError ? 'JSON 无效' : draft.invalidFields.join('、') + ' 无效'}</span>}
-      {tried && !!errors.length && <span role="alert" className="text-error">{errors.join(' · ')}</span>}
+      <DraftIssues draft={draft} issues={tried || missing.length ? errors : []} locate={locate} />
       <div className="editor-action-controls">
         <Button onClick={() => { rebase(creating ? base : live); setReset(old => old + 1); }}>放弃修改</Button>
-        <Button type="primary" disabled={invalid || unknown || failed || stale || routes.isLoading || Boolean(routes.error)} onClick={submit}>检查并保存</Button>
+        <Button type="primary" disabled={invalid || unknown || failed || routes.isLoading || Boolean(routes.error)} onClick={submit}>检查并保存</Button>
       </div>
     </div> : <div className="draft-bar-space" />}
-    {simulate && <SimulationDrawer item={simulation} onClose={() => setSimulate(false)} />}
+    {simulate && <SimulationDrawer compare={creating || draft.dirty} item={simulation} onClose={() => setSimulate(false)} />}
     <ServicePluginDiffModal plugin={compare} onClose={() => setCompare(undefined)} />
-    <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} onDone={({ item, deleted }) => {
+    <MutationConfirmModal change={mutation} onLocate={locate} onRebase={latest => {
+      if (!mutation) return;
+      queryClient.setQueryData([resourcePath(envId, 'routes', latest.id)], latest);
+      setBase(latest);
+      if (mutation.value !== doc) draft.updateText(pretty(mutation.value));
+      setMutation({ ...mutation, hash: latest.hash });
+    }} onClose={() => setMutation(undefined)} onDone={({ item, deleted }) => {
       if (deleted) { navigate(back, { replace: true }); return; }
       if (!item) { void reload(); return; }
       queryClient.setQueryData([resourcePath(envId, 'routes', item.id)], item);

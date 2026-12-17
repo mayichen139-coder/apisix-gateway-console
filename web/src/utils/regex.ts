@@ -1,9 +1,7 @@
-import RegexWorker from './regex.worker?worker';
-
 export type RegexResult = { matched: boolean; output: string; error?: string };
 export function runRegex(pattern: string, input: string, replacement?: string, flags?: string): Promise<RegexResult> {
   return new Promise((resolve) => {
-    const worker = new RegexWorker();
+    const worker = new Worker(new URL('./regex.worker.ts', import.meta.url), { type: 'module' });
     function finish(result: RegexResult) {
       worker.terminate();
       clearTimeout(timeout);

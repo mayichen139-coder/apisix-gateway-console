@@ -2,14 +2,14 @@ import { ExperimentOutlined } from '@ant-design/icons';
 import { Alert, Button, Drawer, Input, Select, Space, Table, Tag } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useResources } from '../api';
+import { resourcePath, useApi } from '../api';
 import { Busy, PageHeader, Panel, PluginChain, RequestError, ResourceLink, SourceBadge, UpstreamLink } from '../components/Common';
 import { Field, methods } from '../components/EditorFields';
 import { useConsole, useRouteContext } from '../context';
 import { resolveRouteInheritance } from '../utils/inheritance';
 import { errorText, label, listOrSingle, strings } from '../utils/json';
-import type { ResourceItem } from '../types';
-import { simulate } from '../utils/routeMatch';
+import type { ResourceItem, ResourceList } from '../types';
+import { compareSimulation, simulate, simulationRows } from '../utils/routeMatch';
 import type { MatchRequest } from '../utils/routeMatch';
 
 const defaults: MatchRequest = { host: '', uri: '/', method: 'GET', ip: '127.0.0.1', port: '9080', headers: '', query: '', cookies: '' };
@@ -20,27 +20,28 @@ export function SimulatorPage() {
   return <Simulator key={JSON.stringify([envId, fromId])} envId={envId} fromId={fromId} />;
 }
 
-export function SimulationDrawer({ item, onClose }: { item: ResourceItem; onClose: () => void }) {
+export function SimulationDrawer({ item, compare, onClose }: { compare?: boolean; item: ResourceItem; onClose: () => void }) {
   const { envId } = useConsole();
-  return <Drawer open width={640} title="本地静态模拟" onClose={onClose}>
-    <Simulator envId={envId} fromId={item.id} draft={item} />
+  return <Drawer open width={compare ? 820 : 640} title="本地静态模拟" onClose={onClose}>
+    <Simulator envId={envId} fromId={item.id} draft={item} compare={compare} />
   </Drawer>;
 }
 
-function Simulator({ envId, fromId, draft }: { envId: string; fromId: string | null; draft?: ResourceItem }) {
-  const routes = useResources(envId, 'routes');
+function Simulator({ envId, fromId, draft, compare }: { compare?: boolean; envId: string; fromId: string | null; draft?: ResourceItem }) {
+  const routes = useApi<ResourceList>(resourcePath(envId, 'routes'), !!envId, compare ? 0 : undefined);
   const context = useRouteContext();
   const { services, upstreams, configs, plugins, loading } = context;
   const [filled, setFilled] = useState<string>();
   const [request, setRequest] = useState<MatchRequest>(defaults);
   const [result, setResult] = useState<Awaited<ReturnType<typeof simulate>>>();
+  const [online, setOnline] = useState<Awaited<ReturnType<typeof simulate>>>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const items = useMemo(() => {
     const indexed = routes.data?.items ?? [];
     return draft ? [draft, ...indexed.filter(item => item.id !== draft.id)] : indexed;
   }, [routes.data, draft]);
-  const update = (key: keyof MatchRequest, value: string) => setRequest((current) => ({ ...current, [key]: value }));
+  const update = (key: keyof MatchRequest, value: string) => { setResult(undefined); setOnline(undefined); setRequest(current => ({ ...current, [key]: value })); };
   const preset = useCallback((id: string) => {
     const item = items.find((route) => route.id === id);
     if (!item) return;
@@ -58,20 +59,27 @@ function Simulator({ envId, fromId, draft }: { envId: string; fromId: string | n
   async function run() {
     if (!request.uri.startsWith('/')) { setError('URI 必须以 / 开头。'); return; }
     setPending(true); setError('');
-    try { setResult(await simulate(request, items, context.services, context.upstreams, context.configs, context.plugins)); }
+    setResult(undefined); setOnline(undefined);
+    try {
+      if (compare && draft) {
+        const pair = await compareSimulation(request, routes.data?.items ?? [], draft, services, upstreams, configs, plugins);
+        setOnline(pair.online);
+        setResult(pair.candidate);
+      } else setResult(await simulate(request, items, services, upstreams, configs, plugins));
+    }
     catch (cause) { setError(errorText(cause)); }
     finally { setPending(false); }
   }
   const input = (key: keyof MatchRequest, name: string, multiline = false, placeholder?: string) => <Field label={name}>{(id) => multiline ?
-    <Input.TextArea id={id} rows={3} value={request[key]} onChange={(event) => update(key, event.target.value)} placeholder={placeholder} /> :
-    <Input id={id} value={request[key]} onChange={(event) => update(key, event.target.value)} placeholder={placeholder} />}</Field>;
+    <Input.TextArea id={id} rows={3} disabled={pending} value={request[key]} onChange={(event) => update(key, event.target.value)} placeholder={placeholder} /> :
+    <Input id={id} disabled={pending} value={request[key]} onChange={(event) => update(key, event.target.value)} placeholder={placeholder} />}</Field>;
   const winner = result?.winner;
   return <>
     {!draft && <PageHeader title="本地匹配模拟"
       trail={[{ label: '路由管理' }, { label: '本地匹配模拟' }]} />}
     <div className="stack">
-      {!draft && <Alert showIcon type="info" message="本地静态模拟" />}
-      {(draft?.value.filter_func || draft?.value.script || result?.uncertain) && <Alert showIcon type="warning" message="Lua 或未知条件需网关验证" />}
+      <Alert showIcon type="info" message="本地静态模拟，不向网关发送真实请求" />
+      {Boolean(draft?.value.filter_func || draft?.value.script || result?.uncertain || online?.uncertain) && <Alert showIcon type="warning" message="filter_func、script 或未知条件需网关验证" />}
       {(routes.error || context.errors.length > 0) && <RequestError error={routes.error ?? context.errors[0]} retry={() => { void routes.refetch(); void context.retry(); }} />}
       <div className={draft ? 'stack' : 'columns two'}>
         <Panel title="构造请求"><div className="stack">
@@ -79,7 +87,7 @@ function Simulator({ envId, fromId, draft }: { envId: string; fromId: string | n
             placeholder="选择当前环境的 HTTP 路由" options={items.map((item) => ({ value: item.id, label: label(item) + ' · ' + item.id }))} onChange={preset} />}</Field>}
           <div className="columns two">
             {input('host', 'Host', false, 'api.example.com')}{input('uri', '请求 URI')}
-            <Field label="HTTP 方法">{(id) => <Select id={id} value={request.method} options={methods.map((value) => ({ value }))}
+            <Field label="HTTP 方法">{(id) => <Select id={id} disabled={pending} value={request.method} options={methods.map((value) => ({ value }))}
               onChange={(value) => update('method', value)} />}</Field>
             {input('ip', '客户端 IP')}{input('port', '服务端口')}
             {input('query', '查询参数', false, 'cohort=beta')}
@@ -87,10 +95,17 @@ function Simulator({ envId, fromId, draft }: { envId: string; fromId: string | n
           {input('headers', '请求头 · 每行一项', true, 'X-Cohort: beta')}{input('cookies', 'Cookie', false, 'session=example; region=cn')}
           {error && <Alert showIcon type="error" message={error} />}
           <Button type="primary" icon={<ExperimentOutlined aria-hidden="true"  />} loading={pending}
-            disabled={routes.isLoading || context.loading || Boolean(routes.error) || context.errors.length > 0} onClick={() => void run()}>运行模拟</Button>
+            disabled={routes.isFetching || context.loading || Boolean(routes.error) || context.errors.length > 0} onClick={() => void run()}>运行模拟</Button>
         </div></Panel>
         <Panel title="匹配结果"><div className="stack">
           {pending && <Busy />}
+          {online && result && <Table size="small" rowKey="field" tableLayout="fixed" pagination={false}
+            dataSource={simulationRows(online, result)} rowClassName={row => row.changed ? 'simulation-changed' : ''}
+            columns={[
+              { title: '对照项', width: '24%', render: (_, row) => <>{row.field} {row.changed && <Tag color="orange">变化</Tag>}</> },
+              { title: '当前线上配置', dataIndex: 'online' }, { title: '当前草稿配置', dataIndex: 'candidate' },
+            ]} />}
+          {online && <h3>草稿命中详情</h3>}
           {!pending && result && (winner ? <>
             <Alert type={result.uncertain ? 'warning' : 'success'} showIcon message={winner.route === draft ? label(winner.route) :
               <ResourceLink type="routes" id={winner.route.id}>{label(winner.route)}</ResourceLink>}
