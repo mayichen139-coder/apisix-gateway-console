@@ -47,6 +47,10 @@ export function resourcePath(env: string, type: NativeType, id?: string) {
   if (id === undefined) return base;
   return type === 'secrets' || id === 'validate' || id === 'item' ? withQuery(base + '/item', { id }) : base + '/' + segment(id);
 }
+export function resourceReadPath(env: string, type: NativeType, id?: string, includeRefs = false) {
+  const path = resourcePath(env, type, id);
+  return includeRefs ? path : path + (path.includes('?') ? '&' : '?') + 'include_refs=0';
+}
 export function credentialsPath(env: string, username: string, id?: string) {
   const base = envPath(env) + '/consumers/' + segment(username) + '/credentials';
   return id === undefined ? base : base + '/' + segment(id);
@@ -63,8 +67,8 @@ export function useSession() {
 export function useApi<T>(path: string, enabled = true, staleTime?: number) {
   return useQuery({ queryKey: [path], queryFn: ({ signal }) => api<T>(path, { signal }), enabled, ...(staleTime !== undefined ? { staleTime } : {}) });
 }
-export const useResources = (env: string, type: NativeType, enabled = true) => useApi<ResourceList>(resourcePath(env, type), Boolean(env) && enabled);
-export const useResource = (env: string, type: NativeType, id: string, enabled = true) => useApi<ResourceItem>(resourcePath(env, type, id), Boolean(env && id) && enabled);
+export const useResources = (env: string, type: NativeType, enabled = true) => useApi<ResourceList>(resourceReadPath(env, type), Boolean(env) && enabled);
+export const useResource = (env: string, type: NativeType, id: string, enabled = true, includeRefs = false) => useApi<ResourceItem>(resourceReadPath(env, type, id, includeRefs), Boolean(env && id) && enabled, includeRefs ? 15_000 : undefined);
 export const usePlugins = (env: string, enabled = true) => useApi<Items<Plugin>>(envPath(env) + '/plugins', Boolean(env) && enabled, 5 * 60_000);
 export const usePluginDetail = (env: string, name: string, subsystem?: string, enabled = true) =>
   useApi<Items<Plugin>>(withQuery(envPath(env) + '/plugins', { name, subsystem, include_schema: '1' }), Boolean(env && name) && enabled, 10 * 60_000);

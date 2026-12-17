@@ -2,8 +2,8 @@ import { ExperimentOutlined, MoreOutlined } from '@ant-design/icons';
 import { Alert, Button, Dropdown, Space, Table, Tabs, Tag, Tooltip } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { queryClient, resourcePath, useResource, useResources, withQuery } from '../api';
-import { EnvironmentBadge, JsonCode, PageHeader, Panel, PluginPill, References, ResourceId, ResourceLink, ResourcePageState, SourceBadge, UpstreamLink } from '../components/Common';
+import { queryClient, resourceReadPath, useResource, useResources, withQuery } from '../api';
+import { EnvironmentBadge, JsonCode, PageHeader, Panel, PluginPill, References, RequestError, ResourceId, ResourceLink, ResourcePageState, SourceBadge, UpstreamLink } from '../components/Common';
 import { DraftIssues, focusField, issueSection } from '../components/DraftIssues';
 import { JsonEditor } from '../components/JsonEditor';
 import { MutationConfirmModal } from '../components/MutationConfirmModal';
@@ -85,10 +85,11 @@ function Workspace({ live, creating, failed, reload }: {
   const [editing, setEditing] = useState<Section[]>(() => canWrite && (creating || params.has('edit')) ? restored?.editing ?? sections : []);
   const effective = useMemo(() => resolveRouteInheritance(doc, context.services, context.upstreams, context.configs, context.plugins),
     [doc, context.services, context.upstreams, context.configs, context.plugins]);
-  const linked = Boolean(doc.service_id || doc.plugin_config_id || (!creating && live?.references?.length));
+  const linked = !creating || Boolean(doc.service_id || doc.plugin_config_id);
   const requested = params.get('tab') === 'history' ? 'versions' : params.get('tab');
   const tab = draft.parseError ? 'json' : draft.invalidFields.length ? 'config' :
     requested === 'json' || (requested === 'versions' && !creating) || (requested === 'inheritance' && linked) ? requested : 'config';
+  const refs = useResource(envId, 'routes', live?.id ?? '', !creating && tab === 'inheritance', true);
   const located = useRef('');
   useEffect(() => {
     if (tab !== 'config' || !section || context.loading) return;
@@ -214,7 +215,9 @@ function Workspace({ live, creating, failed, reload }: {
             {str(doc.plugin_config_id) && <Space>Plugin Config →
               <ResourceLink type="plugin_configs" id={str(doc.plugin_config_id)}>{str(effective.pc?.name, str(doc.plugin_config_id))}</ResourceLink>
             </Space>}
-            {!creating && !!live?.references?.length && <References refs={live.references} />}</div></Panel>
+            {refs.error && <RequestError error={refs.error} retry={refs.refetch} />}
+            {!creating && refs.isLoading && <span className="muted">正在加载引用…</span>}
+            {refs.isSuccess && <References refs={refs.data.references} />}</div></Panel>
             {unknown ? <span className="muted">继承状态未知</span> : <>
               {Boolean(doc.service_id || doc.plugin_config_id) && <Panel title="配置来源与覆盖"><ResolutionMatrix route={doc} effective={effective} compare={setCompare} /></Panel>}
               <details><summary>等效 JSON</summary><JsonCode copy value={effective.effectiveObject} /></details>
@@ -243,14 +246,14 @@ function Workspace({ live, creating, failed, reload }: {
     <ServicePluginDiffModal plugin={compare} onClose={() => setCompare(undefined)} />
     <MutationConfirmModal change={mutation} onLocate={locate} onRebase={latest => {
       if (!mutation) return;
-      queryClient.setQueryData([resourcePath(envId, 'routes', latest.id)], latest);
+      queryClient.setQueryData([resourceReadPath(envId, 'routes', latest.id)], latest);
       setBase(latest);
       if (mutation.value !== doc) draft.updateText(pretty(mutation.value));
       setMutation({ ...mutation, hash: latest.hash });
     }} onClose={() => setMutation(undefined)} onDone={({ item, deleted }) => {
       if (deleted) { navigate(back, { replace: true }); return; }
       if (!item) { void reload(); return; }
-      queryClient.setQueryData([resourcePath(envId, 'routes', item.id)], item);
+      queryClient.setQueryData([resourceReadPath(envId, 'routes', item.id)], item);
       if (creating) {
         draft.clearDirty();
         navigate(detailPath('routes', item.id, envId, { tab, edit: 'all' }), {

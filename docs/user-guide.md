@@ -12,33 +12,25 @@
    - **Admin API Key**: your APISIX `X-API-KEY` (encrypted immediately via AES-256-GCM; never sent back to browsers)
 4. Click **Probe** to verify connectivity, latency, and loaded HTTP/Stream plugins.
 
-## 2. Managing HTTP Routes (L1 / L2 / L3)
+## 2. Overview and Command Palette
 
-- **L1 Route List (`/routes`)**:
-  - Group routes by effective `Host` (including hosts inherited from bound `Service` objects) or switch to a flat table.
-  - Filter by status (`Enabled` / `Disabled` / `Service Bound` / `External Drift`), Host, Service, Plugin, or Last Operator.
-  - Use **Quick Peek** for fast inspection without leaving the list.
-- **L2 Route Detail (`/routes/:id`)**:
-  - Inspect the 4-stage forwarding topology (`Client → Route → Service → Upstream`).
-  - Review the **Inheritance & Override Matrix**: APISIX replaces an inherited Service plugin completely when the same plugin name is configured on a Route—click **Compare Service Diff** to inspect exact differences.
-  - Run local conflict detection against loaded routes or jump to the **Route Match Simulator** (`/simulator`).
-- **L3 Split-Screen Route Editor (`/routes/:id/edit`)**:
-  - Edit match rules (multi-URI list with bulk paste, HTTP methods, `vars` builder), Service/Upstream binding (reference Service, standalone Upstream, or inline Upstream), timeouts, and plugin orchestration.
-  - Switch seamlessly between **Form** and **Monaco JSON** modes without losing fields.
-  - Use the right-hand live preview rail to check effective inherited values before saving.
+- The overview shows node connectivity, external drift, broken references, pending reconciliation, and recent changes before inventory and plugin statistics. Select an affected resource to open its workbench, or open a recent version to inspect the diff and rollback preview.
+- Press `⌘K` or `Ctrl+K` to search the current environment. Combine plain keywords with `type:`, `host:`, or `plugin:` filters. Type `>` for environment switching, creation, simulation, version history, and node probe actions. Use the arrow keys to select and Enter to run an action. Actions follow page and environment permissions.
 
-## 3. Dry-Run Validation, Diff & Rollback
+## 3. Resource Workbenches
 
-- Clicking **Save** or **Delete** opens the **Dry-Run & Confirmation** modal:
-  - Validates schema and dependency references.
-  - Shows a side-by-side or unified Diff against live APISIX state (ignoring server-maintained `create_time`/`update_time` timestamps).
-  - Prevents accidental saves when no effective changes exist.
-- Every confirmed change creates an encrypted version snapshot under **History → Snapshots** (`/snapshots`):
-  - Preview rollback impact with 4 pre-flight checks (target state, missing dependencies, external drift, hash match).
-  - Restore deleted routes/services/upstreams under their **original resource ID**.
+- The HTTP route list groups by effective Host, including Hosts inherited from a Service. Use filters and Quick Peek to find a route, then open its workbench.
+- HTTP routes, services, and upstreams support in-place edits, JSON, references, and version history. The inheritance view shows where effective settings come from and which Route plugin blocks replace Service configurations.
+- Select **Simulate** from a route workbench to compare a draft with the live route set locally. Compare matches, forwarding targets, and plugin results before saving.
+- Stream routes, SSL certificates, and consumers support both form and JSON editing in a single drawer. Other generic resources use JSON. The form preserves fields outside its controls, and invalid JSON must be fixed before switching back.
 
-## 4. Sensitive Operation Audit & Import/Export
+## 4. Review Changes and Roll Back
 
-- **Audit Logs (`/audit`)**: Search all mutations and logins by resource ID, operator name, operator ID, action type, or summary; expand any row for full structured audit JSON.
-- **Import & Export (`/settings/transfer`)**: Export selected resource types as JSON bundles (non-admin exports are always secret-masked) and preview dependency-ordered imports before execution.
-- **Global Search**: Press `Cmd+K` / `Ctrl+K` anywhere to jump across pages, routes, services, upstreams, and plugins.
+- Save opens Dry-Run validation and a diff of the live configuration and the candidate. Authorized configuration views, editors, and diffs show original values, including keys and credentials. Confirm production or high-risk changes as prompted. Deletion checks live references and uses the expected configuration hash.
+- If the live version changes during a workbench edit, the `409` recovery flow can show the latest configuration alongside the draft. Confirm the new baseline, then review and retry the change.
+- Changes leave an encrypted version snapshot and an audit record. Select a version to compare it with live configuration or another version. Rollback preview checks the current state, dependencies, drift, and live hash. Deleted resources can be restored under their original IDs.
+
+## 5. Audit and Import or Export
+
+- **Audit Logs** (`/audit`) can be filtered by resource ID, operator, action, and summary. Expand a row for structured audit details.
+- **Import & Export** (`/settings/transfer`) exports selected resources as JSON bundles and previews imports in dependency order. Non-admin exports mask secrets.

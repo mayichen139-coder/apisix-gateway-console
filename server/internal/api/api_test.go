@@ -512,3 +512,20 @@ func TestDeleteExpectedHash(t *testing.T) {
 	call(t, app, "DELETE", path+"?expected_hash="+current, "", token, 409)
 	call(t, app, "DELETE", path, "", token, 404)
 }
+
+func TestResourcesIncludeRefsOptOutAndDefault(t *testing.T) {
+	app := testAPI(t)
+	token, _ := signIn(t, app, "viewer", "Viewer@123456")
+	const base = "/api/v1/envs/prod/resources/"
+	for _, check := range []struct{ path, field string }{
+		{"routes", "ref_count"},
+		{"routes/auth-public-api", "references"},
+	} {
+		full := call(t, app, "GET", base+check.path, "", token, 200).Body.String()
+		lite := call(t, app, "GET", base+check.path+"?include_refs=0", "", token, 200).Body.String()
+		field := `"` + check.field + `":`
+		if !strings.Contains(full, field) || strings.Contains(lite, field) || !strings.Contains(lite, `"value":`) {
+			t.Fatalf("unexpected %s reference fields", check.path)
+		}
+	}
+}

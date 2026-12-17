@@ -1,19 +1,21 @@
-import { Alert, Button, Drawer, Space, Tag } from 'antd';
+import { Alert, Button, Drawer, Input, Segmented, Space, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { credentialsPath, queryClient, resourcePath, useApi, useResource } from '../api';
+import { credentialsPath, queryClient, resourceReadPath, useApi, useResource, useResources } from '../api';
 import { useConsole } from '../context';
-import { historyPath } from '../navigation';
+import { canOpenPage, historyPath, paths } from '../navigation';
 import type { Items, JsonObject, NativeType, ResourceItem, ResourceType } from '../types';
 import { resourceNames } from '../types';
 import { formatDate, label, listOrSingle, object, str } from '../utils/json';
 import { Busy, Drift, EnvironmentBadge, JsonCode, References, RequestError, ResourceLink } from './Common';
-import { TextField } from './EditorFields';
+import { ChoiceField, Field, NumberField, TagsField, TextField, ToggleField } from './EditorFields';
 import { JsonEditor } from './JsonEditor';
 import { MutationConfirmModal } from './MutationConfirmModal';
 import type { ResourceChange } from './MutationConfirmModal';
 import { useResourceSchema } from './PluginOrchestration';
 import { useResourceDraft } from './ResourceDraft';
+
+import type { ResourceDraft } from './ResourceDraft';
 
 const starter: Partial<Record<ResourceType, JsonObject>> = {
   stream_routes: { server_port: 9100 }, consumers: { username: '' }, credentials: { plugins: {} },
@@ -52,11 +54,11 @@ export function ResourceJsonDrawer({ type, onClose }: { type: NativeType; onClos
       queryClient.setQueryData([path], { items: [...list.filter(entry => entry.id !== result.id), result] });
       select(id, result.id);
     } else {
-      queryClient.setQueryData([resourcePath(envId, type, result.id)], result);
+      queryClient.setQueryData([resourceReadPath(envId, type, result.id)], result);
       select(result.id);
     }
     if (kind === 'credentials' || id) void query.refetch();
-    else void queryClient.invalidateQueries({ queryKey: [resourcePath(envId, type, result.id)] });
+    else void queryClient.invalidateQueries({ queryKey: [resourceReadPath(envId, type, result.id)] });
   }
   return <Drawer open={!!id || creating} title={<Space wrap>{resourceNames[kind]}<EnvironmentBadge env={env} /></Space>}
     width={700} onClose={onClose} maskClosable={false} destroyOnHidden
@@ -99,8 +101,53 @@ function Summary({ type, item }: { type: ResourceType; item: ResourceItem }) {
       {v.group_id != null && <><dt>消费者分组</dt><dd><ResourceLink type="consumer_groups" id={str(v.group_id)} /></dd></>}
       {['credentials', 'consumers', 'consumer_groups', 'plugin_configs', 'global_rules', 'stream_routes'].includes(type) &&
         <><dt>生效插件</dt><dd>{plugins.length ? plugins.map(([name]) => <Tag key={name}>{name}</Tag>) : '—'}</dd></>}
-      <dt>引用关系</dt><dd><References refs={item.references} /></dd>
+      {(item.references || type === 'credentials') && <><dt>引用关系</dt><dd><References refs={item.references} /></dd></>}
     </dl>
+  </>;
+}
+
+const formKinds = new Set<ResourceType>(['stream_routes', 'ssls', 'consumers']);
+
+function NativeFields({ type, draft, existing, openJson }: {
+  type: ResourceType; draft: ResourceDraft; existing: boolean; openJson: () => void;
+}) {
+  const { envId, user } = useConsole();
+  const upstreams = type === 'stream_routes';
+  const pickerType = upstreams ? 'upstreams' : 'consumer_groups';
+  const picker = useResources(envId, pickerType,
+    (upstreams || type === 'consumers') && canOpenPage(user, paths[pickerType]));
+  const options = (picker.data?.items ?? []).map(item => ({ label: label(item), value: item.id }));
+  const { doc, set } = draft;
+  const desc = <TextField label="描述 desc" value={doc.desc} multiline onChange={value => set('desc', value)} />;
+  if (type === 'ssls') return <>
+    <TagsField label="SNI 域名 snis" value={listOrSingle(doc, 'snis', 'sni')} onChange={value => {
+      set('snis', value ?? []);
+      set('sni', undefined);
+    }} />
+    <ToggleField label="启用 status" value={doc.status !== 0} onChange={enabled => set('status', enabled ? 1 : 0)} />
+    {(['cert', 'key'] as const).map(field => <Field key={field} label={field === 'cert' ? '证书 cert' : '私钥 key'}>
+      {id => <Input.TextArea id={id} className="mono" rows={6} value={str(doc[field])}
+        spellCheck={false} onChange={event => set(field, event.target.value)} />}
+    </Field>)}
+  </>;
+  const pickerField = upstreams ? 'upstream_id' : 'group_id';
+  return <>
+    {upstreams ? <>
+      <NumberField label="监听端口 server_port" value={doc.server_port} min={1} max={65535}
+        onChange={value => set('server_port', value)} />
+      <TextField label="来源地址 remote_addr" value={doc.remote_addr} onChange={value => set('remote_addr', value)} />
+      <TextField label="SNI sni" value={doc.sni} onChange={value => set('sni', value)} />
+    </> : <Field label="消费者用户名 username">{id => <Input id={id} value={str(doc.username)}
+      readOnly={existing} onChange={event => set('username', event.target.value)} />}</Field>}
+    <ChoiceField label={upstreams ? '上游 upstream_id' : '消费者分组 group_id'} value={doc[pickerField]}
+      options={options} placeholder={picker.isFetching ? '正在加载…' : '选择资源'} onChange={value => set(pickerField, value)} />
+    {picker.error && <RequestError error={picker.error} retry={picker.refetch} />}
+    {desc}
+    {type === 'consumers' && <Space size={4} wrap>
+      <span className="muted">关联插件</span>
+      {Object.keys(object(doc.plugins)).map(name => <Tag key={name}>{name}</Tag>)}
+      <Button size="small" type="link" onClick={openJson}>在 JSON 中配置插件</Button>
+    </Space>}
   </>;
 }
 
@@ -111,13 +158,17 @@ function ResourceJsonForm({ type, live, username, failed, onSaved, onClose, chil
   const { canWrite, envId } = useConsole();
   const [params] = useSearchParams();
   const [editing, setEditing] = useState(!live || canWrite && params.has('edit'));
+  const supportsForm = formKinds.has(type);
+  const [mode, setMode] = useState<'form' | 'json'>(supportsForm ? 'form' : 'json');
+  const creds = type === 'credentials';
+  const references = useResource(envId, creds ? 'consumers' : type, live?.id ?? '', !editing && !creds, true);
   const [base, setBase] = useState(live);
   const [mutation, setMutation] = useState<ResourceChange>();
   const [error, setError] = useState('');
   const schema = useResourceSchema(type);
   const draft = useResourceDraft(base?.value ?? starter[type] ?? {}, base?.id ?? '');
   const key = type === 'consumers' ? 'username' : 'id';
-  const credential = type === 'credentials';
+  const credential = creds;
   useEffect(() => {
     if (!draft.dirty && !mutation && live && base?.hash !== live.hash) {
       setBase(live);
@@ -147,12 +198,22 @@ function ResourceJsonForm({ type, live, username, failed, onSaved, onClose, chil
     {draft.dirty && <Tag color="orange">未保存草稿</Tag>}
     {credential && <strong>Consumer · {username}</strong>}
     {live && !editing ? <>
-      <Summary type={type} item={live} />{children}
+      {references.error && <RequestError error={references.error} retry={references.refetch} />}
+      {!credential && references.isLoading && <span className="muted">正在加载引用…</span>}
+      <Summary type={type} item={{ ...live, references: references.data?.references }} />{children}
       <JsonCode copy value={live.value} />
     </> : <>
-      {!live && <TextField label={type === 'consumers' ? '消费者用户名' : type === 'secrets' ? '资源 ID（例如 vault/my-secret）' : '资源 ID'}
+      {!live && type !== 'consumers' && <TextField label={type === 'secrets' ? '资源 ID（例如 vault/my-secret）' : '资源 ID'}
         value={draft.id} onChange={v => draft.setId(v ?? '')} placeholder={str(draft.doc[key])} />}
-      <JsonEditor value={draft.text} label={resourceNames[type] + ' JSON 配置'} schema={schema.data} onChange={canWrite ? draft.updateText : undefined} />
+      {supportsForm && <div className="toolbar">
+        <Segmented aria-label="配置编辑模式" value={mode} options={[
+          { label: '表单', value: 'form', disabled: !!draft.parseError },
+          { label: 'JSON', value: 'json' },
+        ]} onChange={value => { if (value === 'json' || value === 'form' && !draft.parseError) setMode(value); }} />
+        {draft.parseError && <span className="muted">修正 JSON 后可切回表单</span>}
+      </div>}
+      {mode === 'form' ? <NativeFields type={type} draft={draft} existing={!!live} openJson={() => setMode('json')} /> :
+        <JsonEditor value={draft.text} label={resourceNames[type] + ' JSON 配置'} schema={schema.data} onChange={canWrite ? draft.updateText : undefined} />}
       {(draft.parseError || error) && <Alert type="error" showIcon message={draft.parseError || error} />}
       <Space wrap><Button onClick={onClose}>取消</Button>
         <Button type="primary" onClick={submit} disabled={!canWrite || failed || !!draft.parseError}>

@@ -32,7 +32,7 @@ Single Go binary · Embedded React 19 + Ant Design 5 + Monaco Editor · Pure-Go 
 [Apache APISIX](https://apisix.apache.org/) is one of the fastest cloud-native API Gateways, yet operating APISIX 3.x clusters in production still comes with painful day-2 gaps:
 
 - The legacy official `apisix-dashboard` has long stalled on older schemas, requires **direct etcd access**, lacks multi-cluster isolation, and does not visualize APISIX's **Route ↔ Service inheritance & full-block plugin override** behavior.
-- Managing production routes directly via `curl` or raw Admin API JSON lacks **pre-flight validation, live diff, RBAC, audit trails, secret masking, and one-click rollback**.
+- Managing production routes directly via `curl` or raw Admin API JSON lacks **pre-flight validation, live diff, RBAC, audit trails, and version rollback**.
 
 **APISIX Gateway Console** is built as a drop-in, production-grade **Apache APISIX 3.x Admin UI / Dashboard replacement**:
 
@@ -56,14 +56,15 @@ Single Go binary · Embedded React 19 + Ant Design 5 + Monaco Editor · Pure-Go 
 - **Multi-Node Resilience**: Supports multi-endpoint Admin API read failover, write-timeout exact-ID reconciliation, and one-click cluster probing (node latency, loaded HTTP/Stream plugin counts, and cluster-wide plugin fingerprint consistency).
 - **Production Safety Guardrails**: Persistent crimson `PRODUCTION` banner, optimistic hash locking, reference impact checks before deletion, and mandatory confirmation checkboxes.
 
-### 🔀 L1 / L2 / L3 Route Governance & Service Inheritance Visibility
-- **L1 Inventory**: Group HTTP routes by effective `Host` (including hosts inherited from bound `Service` objects), filter by status/service/plugin/external-drift, inspect via Quick-Peek drawer, and track **Last Operator (Name + ID + Time)** directly on resource tables.
-- **L2 Detail Topology**: 4-stage visual request path (`Client → HTTP Route → Service → Upstream`), **Inheritance & Override Matrix** explicitly highlighting APISIX's full-block plugin replacement semantics with 1-click Service Diff, and local **Route Match Simulator** (`radixtree_host_uri`).
-- **L3 Split-Screen Editor**: Lossless **Form ↔ Monaco JSON** dual-mode editor with real-time JSON Schema validation, visual forms for high-frequency plugins (`forward-auth`, `proxy-rewrite` with local regex sandbox, `traffic-split`, `limit-count`, `cors`, `real-ip`), and a live inheritance & conflict preview rail.
+### 🔀 Operations Overview and Resource Workbenches
+- **Overview** surfaces node connectivity, external drift, broken references, pending reconciliation, and recent changes. Inventory and plugin counts are available below.
+- **Resource workbenches** bring HTTP routes, services, and upstream configuration, references, and version history together. Edit in place or switch to JSON. Stream routes, SSL certificates, and consumers also have form and JSON modes in one drawer.
+- **Local simulation** compares a route draft with the live route set and shows differences in matches, plugin behavior, and forwarding targets. The route inheritance view shows how a Route replaces a Service plugin's entire configuration block.
+- **Command palette** (`⌘K` / `Ctrl+K`) searches pages, resources, plugins, and snapshots. Use `>` for actions such as switching environments, creating resources, simulating a match, opening rollback history, or probing nodes. Actions follow the signed-in user's permissions.
 
 ### ⏪ Encrypted Snapshots, External Drift & Lossless Rollback
 - **Automatic Pre-Change Backups**: Every mutation captures an encrypted **AES-256-GCM** snapshot in SQLite WAL.
-- **Secret Masking & Lossless Restore**: Sensitive fields (`*_key`, `secret`, `password`, `token`, `tls.client_key`) are redacted in APIs and Diffs, and restored losslessly in server memory during edits or rollbacks.
+- **Full Configuration and Diffs**: Authorized configuration views, editors, and diffs show original values, including credentials and private keys. On a `409` conflict, the workbench can compare the current live configuration with the draft and ask the user to confirm rebasing before retrying.
 - **4-Point Rollback Pre-Flight & Deleted Recovery**: Verifies live hash, external drift, and missing upstream/service dependencies before restoring—and can **recreate deleted routes/services/upstreams under their original resource ID**.
 
 ### 🔐 Enterprise RBAC, OIDC SSO & Audit Trail
@@ -82,17 +83,17 @@ Manage **HTTP Routes**, **Stream Routes (L4 TCP/UDP/gRPC)**, **Services**, **Ups
   <tr>
     <td align="center" width="50%">
       <img src="docs/images/routes-list.png" alt="HTTP Routes Host-Grouped Inventory" />
-      <br/><sub><b>L1 HTTP Routes</b> — Host grouping, URI/method chips, Service badges & Last Operator</sub>
+      <br/><sub><b>HTTP Route List</b> — Host grouping, URI/method chips, Service badges & Last Operator</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/images/route-detail-inheritance.png" alt="4-Stage Topology and Service Inheritance Matrix" />
-      <br/><sub><b>L2 Route Detail</b> — 4-stage forwarding topology & Service Inheritance/Override Matrix</sub>
+      <img src="docs/images/route-detail-inheritance.png" alt="Route Inheritance and References" />
+      <br/><sub><b>Route Workbench</b> — Inheritance, references, and plugin overrides</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/images/route-editor.png" alt="L3 Split-Screen Route Editor with Live Preview" />
-      <br/><sub><b>L3 Split-Screen Editor</b> — Dual-mode Form/Monaco JSON + real-time inheritance & conflict rail</sub>
+      <img src="docs/images/route-editor.png" alt="In-place Route Configuration Editing" />
+      <br/><sub><b>In-place Route Editing</b> — Configuration sections and editable match rules</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/images/snapshots-rollback.png" alt="Version Snapshots and Deleted Resource Recovery" />
@@ -102,7 +103,7 @@ Manage **HTTP Routes**, **Stream Routes (L4 TCP/UDP/gRPC)**, **Services**, **Ups
   <tr>
     <td align="center" colspan="2">
       <img src="docs/images/overview-dark.png" alt="Dark Mode Overview Dashboard" width="92%" />
-      <br/><sub><b>Full Dark Mode</b> — High-contrast dark theme with multi-node cluster probe & plugin distribution</sub>
+      <br/><sub><b>Full Dark Mode</b> — Node status, exceptions, and recent changes</sub>
     </td>
   </tr>
 </table>
@@ -113,7 +114,7 @@ Manage **HTTP Routes**, **Stream Routes (L4 TCP/UDP/gRPC)**, **Services**, **Ups
 
 ### Option 1: 30-Second Local Demo (No APISIX Required)
 
-Explore the full console immediately using built-in sanitized mock `PROD` (3-node) & `TEST` environments—including Service inheritance, external drift, rollback, and audit logs:
+Explore the full console immediately using built-in mock `PROD` (3-node) & `TEST` environments—including Service inheritance, external drift, rollback, and audit logs:
 
 ```bash
 # 1. Build embedded React frontend + zero-CGO single Go binary (~15 MB)
@@ -129,7 +130,7 @@ Open **`http://127.0.0.1:8080`** and sign in with built-in demo accounts:
 |---|---|---|---|
 | **Admin** | `admin` | `Admin@123456` | Full control (clusters, users, OIDC, unmasked export) |
 | **Operator** | `operator` | `Operator@123456` | Read/write/delete/rollback resources |
-| **Viewer** | `viewer` | `Viewer@123456` | Read-only with masked secrets |
+| **Viewer** | `viewer` | `Viewer@123456` | Read-only configuration and audit access |
 
 ### Option 2: Production Deployment with Docker Compose
 

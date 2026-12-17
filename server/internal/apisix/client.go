@@ -482,7 +482,17 @@ func (c *realClient) invalidateLists() {
 	c.mu.Lock()
 	c.listGen++
 	clear(c.listCache)
+	clear(c.listInflight)
 	c.mu.Unlock()
+}
+
+// ListFresh bypasses both completed and in-flight reads for authoritative reference scans.
+func (c *realClient) ListFresh(ctx context.Context, kind string) ([]RawItem, error) {
+	path, err := resourcePath(kind, "")
+	if err != nil {
+		return nil, err
+	}
+	return c.listPath(ctx, kind, path, kind != "plugin_metadata")
 }
 
 func (c *realClient) List(ctx context.Context, kind string) ([]RawItem, error) {
@@ -512,18 +522,16 @@ func (c *realClient) List(ctx context.Context, kind string) ([]RawItem, error) {
 	c.listInflight[kind] = flight
 	c.mu.Unlock()
 
-	path, err := resourcePath(kind, "")
-	var items []RawItem
-	if err == nil {
-		items, err = c.listPath(context.WithoutCancel(ctx), kind, path, kind != "plugin_metadata")
-	}
+	items, err := c.ListFresh(context.WithoutCancel(ctx), kind)
 
 	c.mu.Lock()
 	if err == nil && c.listGen == gen {
 		c.listCache[kind] = listCacheEntry{items: append([]RawItem(nil), items...), expires: time.Now().Add(15 * time.Second)}
 	}
 	flight.items, flight.err = items, err
-	delete(c.listInflight, kind)
+	if c.listInflight[kind] == flight {
+		delete(c.listInflight, kind)
+	}
 	close(flight.done)
 	c.mu.Unlock()
 	if err != nil {

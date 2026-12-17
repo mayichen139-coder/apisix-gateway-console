@@ -80,9 +80,14 @@ export interface PluginTemplate {
   id: string; owner_id: string; name: string; plugin_name: string; subsystem: string; description: string;
   schema_fingerprint: string; config: JsonObject; created_at: string;
 }
+export interface OverviewIssue {
+  kind: 'drift' | 'broken_reference' | 'missing_live' | 'pending';
+  resource: Reference; target?: Reference; version?: string;
+}
 export interface Overview {
   env: Environment; probe: Probe | null; counts: Record<string, number>;
   loaded_http_plugins: number; loaded_stream_plugins: number; recent_snapshots: Snapshot[] | null;
+  issues?: OverviewIssue[]; unavailable_types?: ResourceType[]; probe_error?: string;
 }
 
 export const actionLabels: Record<string, string> = {

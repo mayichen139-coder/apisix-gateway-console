@@ -21,6 +21,7 @@ type Service struct {
 	Repo     *store.Repo
 	Cipher   *crypto.Cipher
 	Gateways *apisix.Factory
+	refs     map[string]*referenceFlight
 	mu       sync.Mutex
 	locks    map[string]*resourceLock
 	gates    map[string]*sync.RWMutex
@@ -31,7 +32,7 @@ type resourceLock struct {
 }
 
 func New(repo *store.Repo, cipher *crypto.Cipher, gateways *apisix.Factory) *Service {
-	return &Service{Repo: repo, Cipher: cipher, Gateways: gateways, locks: map[string]*resourceLock{}, gates: map[string]*sync.RWMutex{}}
+	return &Service{refs: make(map[string]*referenceFlight), Repo: repo, Cipher: cipher, Gateways: gateways, locks: map[string]*resourceLock{}, gates: map[string]*sync.RWMutex{}}
 }
 
 func (s *Service) gate(envID string) *sync.RWMutex {
@@ -213,13 +214,19 @@ func BuildRefs(ctx context.Context, g apisix.GatewayClient) (map[resourceKey][]R
 		creds map[string][]apisix.RawItem
 		err   error
 	}
+	list := g.List
+	if fresh, ok := g.(interface {
+		ListFresh(context.Context, string) ([]apisix.RawItem, error)
+	}); ok {
+		list = fresh.ListFresh
+	}
 	results := make([]sourceResult, len(referenceSources))
 	var wg sync.WaitGroup
 	for i, kind := range referenceSources {
 		wg.Add(1)
 		go func(idx int, k string) {
 			defer wg.Done()
-			items, err := g.List(ctx, k)
+			items, err := list(ctx, k)
 			if err != nil {
 				results[idx].err = gatewayError(err)
 				return
@@ -362,8 +369,10 @@ func (s *Service) items(ctx context.Context, envID, kind string, raw []apisix.Ra
 			last = &sCopy
 		}
 		item := dto(kind, v, drift(last, &v))
-		count := len(refsFor(refs, kind, v.ID))
-		item.RefCount = &count
+		if refs != nil || kind == "credentials" {
+			count := len(refsFor(refs, kind, v.ID))
+			item.RefCount = &count
+		}
 		if op, ok := lastOps[v.ID]; ok {
 			applyLastOp(&item, &op)
 		}
@@ -372,7 +381,7 @@ func (s *Service) items(ctx context.Context, envID, kind string, raw []apisix.Ra
 	return out, nil
 }
 
-func (s *Service) ListResources(ctx context.Context, envID, kind string) ([]ResourceItem, error) {
+func (s *Service) ListResources(ctx context.Context, envID, kind string, includeRefs ...bool) ([]ResourceItem, error) {
 	g, err := s.client(ctx, envID)
 	if err != nil {
 		return nil, err
@@ -381,9 +390,12 @@ func (s *Service) ListResources(ctx context.Context, envID, kind string) ([]Reso
 	if err != nil {
 		return nil, gatewayError(err)
 	}
-	refs, err := BuildRefs(ctx, g)
-	if err != nil {
-		return nil, err
+	var refs map[resourceKey][]Reference
+	if len(includeRefs) == 0 || includeRefs[0] {
+		refs, err = s.readRefs(ctx, envID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return s.items(ctx, envID, kind, items, refs)
 }
@@ -403,7 +415,7 @@ func (s *Service) ListCredentials(ctx context.Context, envID, username string) (
 	return s.items(ctx, envID, "credentials", items, nil)
 }
 
-func (s *Service) GetResource(ctx context.Context, envID, kind, id string) (ResourceItem, error) {
+func (s *Service) GetResource(ctx context.Context, envID, kind, id string, includeRefs ...bool) (ResourceItem, error) {
 	g, err := s.client(ctx, envID)
 	if err != nil {
 		return ResourceItem{}, err
@@ -419,14 +431,16 @@ func (s *Service) GetResource(ctx context.Context, envID, kind, id string) (Reso
 	if err != nil {
 		return ResourceItem{}, err
 	}
-	refs, err := BuildRefs(ctx, g)
-	if err != nil {
-		return ResourceItem{}, err
-	}
 	item := dto(kind, *v, drift(last, v))
 	item.Type = kind
-	list := refsFor(refs, kind, id)
-	item.References = &list
+	if len(includeRefs) == 0 || includeRefs[0] {
+		refs, err := s.readRefs(ctx, envID)
+		if err != nil {
+			return ResourceItem{}, err
+		}
+		list := append([]Reference{}, refsFor(refs, kind, id)...)
+		item.References = &list
+	}
 	if lastOp, err := s.Repo.LatestResourceOp(ctx, envID, kind, id); err == nil && lastOp != nil {
 		applyLastOp(&item, lastOp)
 	}
@@ -597,6 +611,32 @@ func (s *Service) ValidateResource(ctx context.Context, envID, kind, id string, 
 		return Validation{}, err
 	}
 	return s.validate(ctx, g, envID, kind, id, preserve(kind, id, value, current), current, refs, nil)
+}
+
+// PreviewDelete takes a fresh read without validating the schema of a resource
+// that is about to be removed. DeleteResource repeats the checks before writing.
+func (s *Service) PreviewDelete(ctx context.Context, envID, kind, id string) (Validation, error) {
+	g, err := s.client(ctx, envID)
+	if err != nil {
+		return Validation{}, err
+	}
+	current, err := s.live(ctx, g, envID, kind, id)
+	if err != nil {
+		return Validation{}, err
+	}
+	if current == nil {
+		return Validation{}, apisix.ErrNotFound
+	}
+	refs, err := BuildRefs(ctx, g)
+	if err != nil {
+		return Validation{}, err
+	}
+	latest, err := s.latest(ctx, envID, kind, id)
+	if err != nil {
+		return Validation{}, err
+	}
+	return Validation{Valid: true, CurrentMasked: current.Value, CurrentHash: crypto.NormalizedHash(current.Value),
+		ExternalDrift: drift(latest, current), ImpactedRefs: refsFor(refs, kind, id)}, nil
 }
 
 type Mutation struct {
@@ -799,6 +839,9 @@ func (s *Service) apply(ctx context.Context, g apisix.GatewayClient, actor Actor
 		_, writeErr = g.Put(ctx, kind, id, candidate)
 	}
 
+	// All resource, credential, rollback and import writes converge here.
+	// Invalidate even on an indeterminate gateway response.
+	s.InvalidateRefs(envID)
 	finalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	if writeErr != nil && !errors.Is(writeErr, apisix.ErrPendingReconcile) && ctx.Err() == nil {

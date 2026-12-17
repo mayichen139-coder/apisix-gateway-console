@@ -45,7 +45,7 @@ func (a *API) listResources(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := a.svc.ListResources(r.Context(), envID(r), kind)
+	items, err := a.svc.ListResources(r.Context(), envID(r), kind, r.URL.Query().Get("include_refs") != "0")
 	reply(w, fields{"type": kind, "total": len(items), "items": items}, err)
 }
 func (a *API) getResource(w http.ResponseWriter, r *http.Request) {
@@ -57,11 +57,12 @@ func (a *API) getResource(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	item, err := a.svc.GetResource(r.Context(), envID(r), kind, id)
+	item, err := a.svc.GetResource(r.Context(), envID(r), kind, id, r.URL.Query().Get("include_refs") != "0")
 	reply(w, item, err)
 }
 
 type resourceInput struct {
+	Operation    string         `json:"operation"`
 	ID           string         `json:"id"`
 	Value        map[string]any `json:"value"`
 	Summary      string         `json:"summary"`
@@ -79,6 +80,11 @@ func (a *API) validate(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ID == "" {
 		in.ID = apisix.IDOf(kind, in.Value)
+	}
+	if in.Operation == "delete" && apisix.ValidID(kind, in.ID) {
+		result, err := a.svc.PreviewDelete(r.Context(), envID(r), kind, in.ID)
+		reply(w, result, err)
+		return
 	}
 	if in.Value == nil || !apisix.ValidID(kind, in.ID) {
 		fail(w, 400, "INVALID_REQUEST", "Resource id and value are required")

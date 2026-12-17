@@ -33,7 +33,6 @@ export function ResourceInventory({ type, title, fields }: {
           { title: '名称 / ID', render: (_, item) => <><Link className="table-link" to={detailPath(type, item.id, envId)}>{label(item)}</Link>
             <small className="table-meta mono">{item.id}</small>{item.external_drift && <Tag color="warning">漂移</Tag>}</> },
           ...fields,
-          { title: '引用', width: 56, render: (_, item) => item.ref_count ?? '—' },
           { title: '最后操作人 / 时间', width: 168, render: (_, item) => <LastOperatorCell item={item} /> },
           { title: '操作', fixed: 'right', width: canWrite ? 120 : 64, render: (_, item) => <Space size={6}><Link to={detailPath(type, item.id, envId)}>详情</Link>
             {canWrite && <Link to={editPath(type, envId, item.id)}><EditOutlined aria-hidden="true"  /> 编辑</Link>}</Space> },

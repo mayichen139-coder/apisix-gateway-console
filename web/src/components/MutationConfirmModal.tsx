@@ -1,7 +1,7 @@
 import { App, Alert, Button, Input, Modal, Space, Tag } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError, credentialsPath, refreshEnvironment, resourcePath } from '../api';
+import { api, ApiError, credentialsPath, refreshEnvironment, resourcePath, resourceReadPath } from '../api';
 import { useConsole } from '../context';
 import { historyPath } from '../navigation';
 import type { Items, Json, JsonObject, NativeType, ResourceItem, Snapshot, Validation } from '../types';
@@ -72,16 +72,8 @@ function Confirm({ change, onClose, onDone, onRebase, onLocate }: ReviewProps & 
           external_drift: current?.external_drift ?? false, impacted_refs: [],
         };
       }
-      if (deleting) {
-        const current = await api<ResourceItem>(endpoint, { signal });
-        return {
-          valid: true, errors: [], warnings: [],
-          current_masked: current.value, candidate_masked: {}, current_hash: current.hash,
-          external_drift: current.external_drift, impacted_refs: current.references ?? [],
-        };
-      }
       return api<Validation>(resourcePath(envId, change.type) + '/validate', {
-        method: 'POST', body: { id: change.id, value: change.value }, signal,
+        method: 'POST', body: deleting ? { id: change.id, operation: 'delete' } : { id: change.id, value: change.value }, signal,
       });
     }
     void validate().then((result) => { if (!signal.aborted) setPreview(result); })
@@ -106,7 +98,7 @@ function Confirm({ change, onClose, onDone, onRebase, onLocate }: ReviewProps & 
     setBusy(true);
     setSyncError(undefined);
     try {
-      const item = await api<ResourceItem>(endpoint);
+      const item = await api<ResourceItem>(credential ? endpoint : resourceReadPath(envId, change.type as NativeType, change.id));
       if (!item.hash || item.id !== change.id) throw new Error('无法确认最新版本');
       if (sync) {
         revalidate();

@@ -119,6 +119,9 @@ func (a *API) createEnv(w http.ResponseWriter, r *http.Request) {
 	}
 	defer a.svc.LockEnvironment(e.ID)()
 	err := a.svc.Repo.CreateEnvironment(r.Context(), e)
+	if err == nil {
+		a.svc.InvalidateRefs(e.ID)
+	}
 	reply(w, fields{"env": e}, err)
 }
 func (a *API) updateEnv(w http.ResponseWriter, r *http.Request) {
@@ -140,12 +143,18 @@ func (a *API) updateEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = a.svc.Repo.UpdateEnvironment(r.Context(), e)
+	if err == nil {
+		a.svc.InvalidateRefs(e.ID)
+	}
 	reply(w, fields{"env": e}, err)
 }
 func (a *API) deleteEnv(w http.ResponseWriter, r *http.Request) {
 	id := envID(r)
 	defer a.svc.LockEnvironment(id)()
 	err := a.svc.Repo.DeleteEnvironment(r.Context(), id)
+	if err == nil {
+		a.svc.InvalidateRefs(id)
+	}
 	if err == nil {
 		a.svc.Gateways.Forget(id)
 	}
@@ -157,6 +166,7 @@ func (a *API) probe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := g.Probe(r.Context())
+	a.svc.InvalidateRefs(envID(r))
 	reply(w, result, err)
 }
 func (a *API) overview(w http.ResponseWriter, r *http.Request) {
@@ -166,9 +176,10 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	type listRes struct {
-		items []apisix.RawItem
-		creds int
-		err   error
+		items    []apisix.RawItem
+		creds    []apisix.RawItem
+		credsErr error
+		err      error
 	}
 	results := make([]listRes, len(apisix.ResourceTypes))
 	var probe *apisix.ProbeResult
@@ -179,6 +190,7 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		defer wg.Done()
 		probe, probeErr = g.Probe(ctx)
+		a.svc.InvalidateRefs(env.ID)
 	}()
 
 	for i, kind := range apisix.ResourceTypes {
@@ -195,29 +207,43 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 				for _, item := range items {
 					creds, err := g.ListCredentials(ctx, item.ID)
 					if err != nil {
-						results[idx].err = err
+						results[idx].credsErr = err
 						return
 					}
-					results[idx].creds += len(creds)
+					results[idx].creds = append(results[idx].creds, creds...)
 				}
 			}
 		}(i, kind)
 	}
 	wg.Wait()
 
-	if probeErr != nil {
-		reply(w, nil, probeErr)
-		return
-	}
-	counts := map[string]int{"routes_enabled": 0, "routes_service_bound": 0, "upstreams_with_checks": 0, "credentials": 0}
+	counts := map[string]int{}
+	inventory := make(map[string][]apisix.RawItem, len(results)+1)
+	unavailable := []string{}
 	for i, kind := range apisix.ResourceTypes {
 		if results[i].err != nil {
-			upstreamFailure(w, results[i].err)
-			return
+			unavailable = append(unavailable, kind)
+			if kind == "consumers" {
+				unavailable = append(unavailable, "credentials")
+			}
+			continue
 		}
 		items := results[i].items
+		inventory[kind] = items
 		counts[kind] = len(items)
-		counts["credentials"] += results[i].creds
+		switch kind {
+		case "routes":
+			counts["routes_enabled"], counts["routes_service_bound"] = 0, 0
+		case "upstreams":
+			counts["upstreams_with_checks"] = 0
+		case "consumers":
+			if results[i].credsErr != nil {
+				unavailable = append(unavailable, "credentials")
+			} else {
+				inventory["credentials"] = results[i].creds
+				counts["credentials"] = len(results[i].creds)
+			}
+		}
 		for _, item := range items {
 			switch kind {
 			case "routes":
@@ -235,12 +261,25 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var httpCount, streamCount int
-	for _, ep := range probe.Endpoints {
-		if ep.Status == "ok" {
-			httpCount, streamCount = ep.HTTPPluginCount, ep.StreamPluginCount
-			break
+	if probe != nil {
+		for _, ep := range probe.Endpoints {
+			if ep.Status == "ok" {
+				httpCount, streamCount = ep.HTTPPluginCount, ep.StreamPluginCount
+				break
+			}
 		}
 	}
+	probeError := ""
+	if probeErr != nil {
+		probeError = probeErr.Error()
+	}
 	snapshots, err := a.svc.ListSnapshots(ctx, env.ID, store.SnapshotFilter{Limit: 5})
-	reply(w, fields{"env": env, "probe": probe, "counts": counts, "loaded_http_plugins": httpCount, "loaded_stream_plugins": streamCount, "recent_snapshots": snapshots}, err)
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	issues, err := a.svc.OverviewIssues(ctx, env.ID, inventory)
+	reply(w, fields{"env": env, "probe": probe, "probe_error": probeError, "counts": counts,
+		"loaded_http_plugins": httpCount, "loaded_stream_plugins": streamCount, "recent_snapshots": snapshots,
+		"issues": issues, "unavailable_types": unavailable}, err)
 }

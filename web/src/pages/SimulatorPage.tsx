@@ -2,7 +2,7 @@ import { ExperimentOutlined } from '@ant-design/icons';
 import { Alert, Button, Drawer, Input, Select, Space, Table, Tag } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { resourcePath, useApi } from '../api';
+import { resourceReadPath, useApi } from '../api';
 import { Busy, PageHeader, Panel, PluginChain, RequestError, ResourceLink, SourceBadge, UpstreamLink } from '../components/Common';
 import { Field, methods } from '../components/EditorFields';
 import { useConsole, useRouteContext } from '../context';
@@ -28,7 +28,7 @@ export function SimulationDrawer({ item, compare, onClose }: { compare?: boolean
 }
 
 function Simulator({ envId, fromId, draft, compare }: { compare?: boolean; envId: string; fromId: string | null; draft?: ResourceItem }) {
-  const routes = useApi<ResourceList>(resourcePath(envId, 'routes'), !!envId, compare ? 0 : undefined);
+  const routes = useApi<ResourceList>(resourceReadPath(envId, 'routes'), !!envId, compare ? 0 : undefined);
   const context = useRouteContext();
   const { services, upstreams, configs, plugins, loading } = context;
   const [filled, setFilled] = useState<string>();

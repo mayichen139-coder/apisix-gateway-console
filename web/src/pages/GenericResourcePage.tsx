@@ -61,7 +61,6 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
             if (plugins.length) return <Space size={4} wrap>{plugins.map((plugin) => <Tag key={plugin}>{plugin}</Tag>)}</Space>;
             return str(item.value.desc || item.value.group_id, '—');
           } },
-          { title: '引用', render: (_, item) => item.ref_count ?? '—' },
           { title: '最后操作人 / 时间', width: 168, render: (_, item) => <LastOperatorCell item={item} /> },
           { title: '操作', fixed: 'right', width: canWrite ? 146 : 94, render: (_, item) => <div className="resource-actions">
             <Button size="small" type="link" onClick={() => view(item.id)}>详情</Button>

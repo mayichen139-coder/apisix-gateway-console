@@ -62,17 +62,16 @@ export function TableSkeleton({ rows = 6, columns = 4 }: { rows?: number; column
     </div>)}
   </div>;
 }
-export function OverviewSkeleton({ nodes = 2 }: { nodes?: number }) {
+export function OverviewSkeleton() {
   return <div className="stack overview" role="status" aria-label="正在加载概览">
-    <div className="kpi-grid">{Array.from({ length: 4 }, (_, i) => <Panel className="kpi-card" key={i}>
-      <Skeleton active avatar={{ shape: 'square', size: 32 }} paragraph={{ rows: 2 }} />
-    </Panel>)}</div>
-    <Panel title="Admin API 节点探测"><div className="probe-grid">
-      {Array.from({ length: nodes }, (_, i) => <div className="probe-card" key={i}><Skeleton active paragraph={{ rows: 3 }} /></div>)}
-    </div></Panel>
-    <div className="overview-grid">{Array.from({ length: 2 }, (_, i) => <div className="stack" key={i}>
-      <Panel><Skeleton active paragraph={{ rows: 5 }} /></Panel><Panel><Skeleton active paragraph={{ rows: 3 }} /></Panel>
-    </div>)}</div>
+    <Panel><Skeleton.Input size="small" active /></Panel>
+    <div className="overview-grid">
+      <div className="stack">
+        <Panel><Skeleton active paragraph={{ rows: 2 }} /></Panel>
+        <Panel><Skeleton.Input size="small" active /></Panel>
+      </div>
+      <Panel><Skeleton active paragraph={{ rows: 5 }} /></Panel>
+    </div>
   </div>;
 }
 export function DetailSkeleton({ editor = false }: { editor?: boolean }) {

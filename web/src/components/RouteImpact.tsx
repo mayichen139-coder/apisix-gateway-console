@@ -1,7 +1,7 @@
 import { Alert, Button, Space, Table, Tag } from 'antd';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { resourcePath, useApi } from '../api';
+import { resourceReadPath, useApi } from '../api';
 import { useConsole } from '../context';
 import { detailPath } from '../navigation';
 import type { JsonObject, Reference, ResourceList } from '../types';
@@ -18,9 +18,9 @@ export function RouteImpact({ type, id, before, after, refs, review }: {
   type: ParentType; id: string; before: JsonObject; after: JsonObject; refs?: Reference[] | null; review?: boolean;
 }) {
   const { envId } = useConsole();
-  const routes = useApi<ResourceList>(resourcePath(envId, 'routes'), true, 0);
-  const services = useApi<ResourceList>(resourcePath(envId, 'services'), type === 'upstreams', 0);
-  const configs = useApi<ResourceList>(resourcePath(envId, 'plugin_configs'), type === 'services', 0);
+  const routes = useApi<ResourceList>(resourceReadPath(envId, 'routes'), true, 0);
+  const services = useApi<ResourceList>(resourceReadPath(envId, 'services'), type === 'upstreams', 0);
+  const configs = useApi<ResourceList>(resourceReadPath(envId, 'plugin_configs'), type === 'services', 0);
   const [compare, setCompare] = useState<EffectivePlugin>();
   const queries = [routes, type === 'services' ? configs : services];
   const rows = useMemo(() => analyzeImpact(type, id, before, after, routes.data?.items ?? [],

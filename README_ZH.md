@@ -32,7 +32,7 @@ Go 零 CGO 单二进制 · 内嵌 React 19 + Ant Design 5 + Monaco 编辑器 · 
 [Apache APISIX](https://apisix.apache.org/) 是高性能云原生 API 网关，但在生产落地 APISIX 3.x 时，团队普遍面临以下运维痛点：
 
 - 原官方 `apisix-dashboard` 长期停滞且与 APISIX 3.x Schema 存在漂移，部署需要**直连 etcd**，缺乏多集群切换能力，也无法看清 APISIX 的 **Route ↔ Service 继承与插件整块覆盖** 语义。
-- 直接通过 `curl` 或手工拼装 Admin API JSON 维护线上路由，缺乏 **变更前 Dry-Run 校验、可视化 Diff、多角色 RBAC、操作审计留痕、敏感密钥脱敏与一键版本回滚**，极易引发误操作事故。
+- 直接通过 `curl` 或手工拼装 Admin API JSON 维护线上路由，缺乏 **变更前 Dry-Run 校验、可视化 Diff、多角色 RBAC、操作审计留痕与版本回滚**，极易引发误操作事故。
 
 **APISIX Gateway Console** 定位为可独立部署、零侵入、生产可用的 **Apache APISIX 3.x Web 管理台与 Dashboard 现代替代方案**：
 
@@ -56,14 +56,15 @@ Go 零 CGO 单二进制 · 内嵌 React 19 + Ant Design 5 + Monaco 编辑器 · 
 - **多节点容错与探活**：支持生产多节点 Admin API 只读故障转移、写超时精确 ID 自动对账，以及一键全集群节点探活（响应延迟、已加载 HTTP/Stream 插件数与全节点插件指纹一致性检测）。
 - **生产环境安全护栏**：生产环境顶部常驻醒目 `PRODUCTION` 警示条、乐观锁防并发覆盖、删除前反向引用影响检查与变更二次确认。
 
-### 🔀 L1 / L2 / L3 分层路由治理与服务继承视图
-- **L1 资源列表**：HTTP 路由按有效 `Host` 分组（自动识别继承自 Service 的 Host），支持按状态/Service/插件/外部漂移筛选、速览抽屉，并在全核心列表直观展示 **最后操作人（姓名 + ID + 时间）**。
-- **L2 独立详情页**：4 阶段可视化请求拓扑（`客户端 → HTTP Route → Service → Upstream`）、**继承与覆盖矩阵**（清晰标示 APISIX 同名插件整块覆盖行为并支持对比 Service 原配置 Diff），内置本地 **路由匹配模拟器**（`radixtree_host_uri`）。
-- **L3 左右分屏编辑页**：**表单 ↔ Monaco JSON** 无损双模编辑与实时 Schema 校验，内置高频插件专用可视化表单（`forward-auth`、`proxy-rewrite` 含本地正则沙箱、`traffic-split`、`limit-count`、`cors`、`real-ip`），右侧固定实时继承与路由冲突预览栏。
+### 🔀 运维概览与资源工作台
+- **概览**优先展示节点连通性、外部漂移、断链引用、待核查项和近期变更。资源库存与插件统计可在下方展开。
+- **资源工作台**将 HTTP 路由、服务与上游的配置、引用和版本历史集中在同一页面，支持原地编辑和 JSON 模式。Stream 路由、SSL 证书和消费者在同一抽屉内提供表单和 JSON。
+- **本地模拟**对照路由草稿与线上路由集，展示命中、插件行为与转发目标差异。路由继承视图展示 Route 如何整块覆盖 Service 的同名插件配置。
+- **命令面板**（`⌘K` / `Ctrl+K`）搜索页面、资源、插件与快照。输入 `>` 可筛选切换环境、新建资源、模拟匹配、查看回滚历史及探测节点等操作，动作按当前账号权限显示。
 
 ### ⏪ 加密快照、漂移感知与无损回滚
 - **写前自动留存快照**：每次变更与删除前均自动抓拍线上原始配置，经 **AES-256-GCM** 加密落盘 SQLite WAL。
-- **全链路脱敏与无损还原**：私钥与密钥字段（`*_key`、`secret`、`password`、`token`、`tls.client_key` 等）在前端和 Diff 视图自动脱敏，编辑保留或版本回滚时由后端在内存中无损还原。
+- **完整配置原文与差异**：获得授权的配置查看、编辑与 Diff 展示原始值，包括凭证和私钥。遇到 `409` 冲突时，可在工作台对照最新线上配置与草稿，确认同步基线后再试。
 - **4 重回滚预检与误删恢复**：回滚前自动校验目标状态、上游/服务依赖完整性与外部漂移，支持将 **已删除的路由/服务/上游按原资源 ID 一键恢复**。
 
 ### 🔐 企业级 RBAC、标准 OIDC 单点登录与审计追溯
@@ -82,17 +83,17 @@ Go 零 CGO 单二进制 · 内嵌 React 19 + Ant Design 5 + Monaco 编辑器 · 
   <tr>
     <td align="center" width="50%">
       <img src="docs/images/routes-list.png" alt="HTTP 路由按 Host 分组列表" />
-      <br/><sub><b>L1 HTTP 路由列表</b> — 按 Host 分组、URI/方法标签、Service 关联与最后操作人列</sub>
+      <br/><sub><b>HTTP 路由列表</b> — 按 Host 分组、URI/方法标签、Service 关联与最后操作人列</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/images/route-detail-inheritance.png" alt="4 阶段请求拓扑与服务继承矩阵" />
-      <br/><sub><b>L2 路由详情页</b> — 4 阶段请求转发拓扑与 Service 继承/覆盖矩阵</sub>
+      <img src="docs/images/route-detail-inheritance.png" alt="路由继承与引用" />
+      <br/><sub><b>路由工作台页</b> — 继承、引用及插件整块覆盖</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/images/route-editor.png" alt="L3 分屏路由编辑器与实时预览栏" />
-      <br/><sub><b>L3 左右分屏编辑器</b> — 表单/Monaco JSON 双模切换 + 右侧实时继承与冲突预检</sub>
+      <img src="docs/images/route-editor.png" alt="原地编辑路由配置" />
+      <br/><sub><b>原地编辑路由</b> — 配置分区与匹配规则编辑</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/images/snapshots-rollback.png" alt="版本快照与已删资源一键恢复" />
@@ -102,7 +103,7 @@ Go 零 CGO 单二进制 · 内嵌 React 19 + Ant Design 5 + Monaco 编辑器 · 
   <tr>
     <td align="center" colspan="2">
       <img src="docs/images/overview-dark.png" alt="深色模式概览大盘" width="92%" />
-      <br/><sub><b>深色主题模式</b> — 全页面原生适配深浅双主题、三节点集群探活与插件使用分布</sub>
+      <br/><sub><b>深色主题模式</b> — 节点状态、异常与近期变更</sub>
     </td>
   </tr>
 </table>
@@ -113,7 +114,7 @@ Go 零 CGO 单二进制 · 内嵌 React 19 + Ant Design 5 + Monaco 编辑器 · 
 
 ### 方式一：30 秒本地体验（无需预先安装 APISIX）
 
-内置脱敏的 `PROD`（三节点）与 `TEST` 模拟演示集群，启动即可完整体验服务继承、外部漂移、配置 Diff、回滚与审计日志：
+内置 `PROD`（三节点）与 `TEST` 模拟演示集群，启动即可完整体验服务继承、外部漂移、配置 Diff、回滚与审计日志：
 
 ```bash
 # 1. 一键构建内嵌前端并编译零 CGO 单二进制（约 15 MB）
@@ -129,7 +130,7 @@ make build
 |---|---|---|---|
 | **管理员（Admin）** | `admin` | `Admin@123456` | 全权管理（环境、账号、OIDC、完整导出） |
 | **运维（Operator）** | `operator` | `Operator@123456` | 网关资源读写、删除与版本回滚 |
-| **只读（Viewer）** | `viewer` | `Viewer@123456` | 脱敏只读查看与审计查阅 |
+| **只读（Viewer）** | `viewer` | `Viewer@123456` | 配置只读与审计查阅 |
 
 ### 方式二：Docker Compose 独立生产部署
 

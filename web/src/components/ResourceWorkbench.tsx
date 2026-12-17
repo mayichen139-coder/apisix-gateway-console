@@ -3,7 +3,7 @@ import { Alert, Button, Dropdown, Space, Tabs, Tag } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { queryClient, resourcePath, useResource, useResources, withQuery } from '../api';
+import { queryClient, resourceReadPath, useResource, useResources, withQuery } from '../api';
 import { useConsole } from '../context';
 import { detailPath, editPath, paths } from '../navigation';
 import { SnapshotHistory } from '../pages/SnapshotsPage';
@@ -74,6 +74,7 @@ function Workspace({ type, sections, render, creating, live, error, reload }: Pr
   const tab = draft.parseError ? 'json' : draft.invalidFields.length ? 'config' : requested === 'json' ? 'json' :
     !creating && ['versions', 'history'].includes(requested ?? '') ? 'versions' :
     !creating && ['refs', 'routes'].includes(requested ?? '') ? 'refs' : 'config';
+  const refs = useResource(envId, type, live?.id ?? '', !creating && tab === 'refs', true);
   const schema = useResourceSchema(type);
   const index = useResources(envId, type, creating);
   const upstreams = useResources(envId, 'upstreams', service);
@@ -173,7 +174,10 @@ function Workspace({ type, sections, render, creating, live, error, reload }: Pr
           </div> },
         ...(!creating ? [
           { key: 'refs', label: service ? '关联路由与覆盖' : '引用关系', disabled: invalid, children: tab === 'refs' &&
-            <Panel><RouteImpact type={type} id={id} before={initial} after={doc} refs={live?.references} /></Panel> },
+            <Panel><div className="stack">
+              {refs.error && <RequestError error={refs.error} retry={refs.refetch} />}
+              <RouteImpact type={type} id={id} before={initial} after={doc} refs={refs.data?.references} />
+            </div></Panel> },
           { key: 'versions', label: '版本历史', disabled: invalid, children: tab === 'versions' &&
             <SnapshotHistory type={type} resourceId={id} disableRollback={draft.dirty} /> },
         ] : []),
@@ -196,14 +200,14 @@ function Workspace({ type, sections, render, creating, live, error, reload }: Pr
     </div> : <div className="draft-bar-space" />}
     <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} onLocate={locate}
       onRebase={latest => {
-        queryClient.setQueryData([resourcePath(envId, type, id)], latest);
+        queryClient.setQueryData([resourceReadPath(envId, type, id)], latest);
         setBase(latest);
         if (mutation) setMutation({ ...mutation, hash: latest.hash });
       }}
       onDone={({ item, deleted }) => {
         if (deleted) { navigate(back, { replace: true }); return; }
         if (!item) { void reload(); return; }
-        queryClient.setQueryData([resourcePath(envId, type, item.id)], item);
+        queryClient.setQueryData([resourceReadPath(envId, type, item.id)], item);
         if (creating) {
           draft.clearDirty();
           navigate(detailPath(type, item.id, envId, { tab, edit: 'all' }), { replace: true });
