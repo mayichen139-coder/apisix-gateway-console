@@ -24,8 +24,8 @@ export function RouteDetailPage() {
   const context = useRouteContext();
   const routes = useResources(envId, 'routes');
   const missing = route.error instanceof ApiError && route.error.status === 404;
-  if (!route.data || missing || context.loading) return <ResourcePageState type="routes" id={id}
-    loading={!route.error && (route.isLoading || context.loading)} error={route.error} retry={route.refetch} />;
+  if (!route.data || missing) return <ResourcePageState type="routes" id={id}
+    loading={!route.error && route.isLoading} error={route.error} retry={route.refetch} />;
   return <RouteDetail key={id} item={route.data} context={context} routes={routes} reload={() => { void route.refetch(); void context.retry(); void routes.refetch(); }} />;
 }
 function RouteDetail({ item, context, routes, reload }: {

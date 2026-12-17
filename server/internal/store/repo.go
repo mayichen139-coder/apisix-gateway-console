@@ -152,6 +152,27 @@ func (r *Repo) GetSnapshot(ctx context.Context, envID, id string) (ResourceSnaps
 func (r *Repo) LatestSnapshot(ctx context.Context, envID, kind, id string) (ResourceSnapshot, error) {
 	return scanSnapshot(r.q.QueryRowContext(ctx, "SELECT "+snapshotColumns+" FROM resource_snapshots WHERE env_id=? AND resource_type=? AND resource_id=? AND status!='pending_reconcile' ORDER BY version_no DESC LIMIT 1", envID, kind, id))
 }
+func (r *Repo) LatestSnapshotHeads(ctx context.Context, envID, kind string) (map[string]ResourceSnapshot, error) {
+	const q = `SELECT resource_id, status, payload_hash FROM (
+ SELECT resource_id, status, payload_hash,
+  ROW_NUMBER() OVER (PARTITION BY resource_id ORDER BY version_no DESC, id DESC) AS rn
+ FROM resource_snapshots
+ WHERE env_id = ? AND resource_type = ? AND status != 'pending_reconcile'
+) WHERE rn = 1`
+	rows, err := list(ctx, r, func(s scanner) (ResourceSnapshot, error) {
+		var v ResourceSnapshot
+		err := s.Scan(&v.ResourceID, &v.Status, &v.PayloadHash)
+		return v, err
+	}, q, envID, kind)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]ResourceSnapshot, len(rows))
+	for _, row := range rows {
+		out[row.ResourceID] = row
+	}
+	return out, nil
+}
 func (r *Repo) CreateSnapshot(ctx context.Context, v *ResourceSnapshot) error {
 	const insert = `INSERT INTO resource_snapshots(id,env_id,resource_type,resource_id,resource_name,version_no,action,operator,status,summary,source_snapshot_id,payload_enc,payload_hash,payload_masked,created_at)
  VALUES (?,?,?,?,?,CASE WHEN ?>0 THEN ? ELSE (SELECT COALESCE(MAX(version_no),0)+1 FROM resource_snapshots WHERE env_id=? AND resource_type=? AND resource_id=?) END,?,?,?,?,NULLIF(?,''),?,?,?,?) RETURNING version_no`

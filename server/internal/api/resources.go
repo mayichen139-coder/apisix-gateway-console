@@ -200,6 +200,25 @@ func (a *API) plugins(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	q := r.URL.Query()
+	filterName := strings.TrimSpace(q.Get("name"))
+	filterSub := strings.TrimSpace(q.Get("subsystem"))
+	includeSchema := q.Get("include_schema") == "1" || q.Get("include_schema") == "true" || filterName != ""
+	if filterName != "" {
+		items, err := g.ListPlugins(ctx)
+		if err != nil {
+			upstreamFailure(w, err)
+			return
+		}
+		matched := make([]apisix.PluginCatalogItem, 0, 2)
+		for _, item := range items {
+			if item.Name == filterName && (filterSub == "" || strings.EqualFold(item.Subsystem, filterSub)) {
+				matched = append(matched, item)
+			}
+		}
+		reply(w, fields{"items": matched}, nil)
+		return
+	}
 	kinds := []string{"routes", "stream_routes", "services", "global_rules", "plugin_configs", "consumers", "consumer_groups"}
 	type kindRes struct {
 		objects []apisix.RawItem
@@ -270,6 +289,11 @@ func (a *API) plugins(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range items {
 		items[i].BoundCount = counts[items[i].Subsystem+"/"+items[i].Name]
+		if !includeSchema {
+			items[i].Schema = nil
+			items[i].MetadataSchema = nil
+			items[i].ConsumerSchema = nil
+		}
 	}
 	reply(w, fields{"items": items}, nil)
 }

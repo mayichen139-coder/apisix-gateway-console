@@ -350,11 +350,16 @@ func (s *Service) items(ctx context.Context, envID, kind string, raw []apisix.Ra
 	if err != nil {
 		return nil, err
 	}
+	latestHeads, err := s.Repo.LatestSnapshotHeads(ctx, envID, kind)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]ResourceItem, 0, len(raw))
 	for _, v := range raw {
-		last, err := s.latest(ctx, envID, kind, v.ID)
-		if err != nil {
-			return nil, err
+		var last *store.ResourceSnapshot
+		if snap, ok := latestHeads[v.ID]; ok {
+			sCopy := snap
+			last = &sCopy
 		}
 		item := dto(kind, v, drift(last, &v))
 		count := len(refsFor(refs, kind, v.ID))

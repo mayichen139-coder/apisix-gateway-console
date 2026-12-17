@@ -2,7 +2,7 @@ import { QueryClient, useQuery } from '@tanstack/react-query';
 import type { AuthSession, Items, Json, NativeType, Plugin, ResourceItem, ResourceList } from './types';
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: {
-  staleTime: 15_000, retry: false, refetchOnWindowFocus: false,
+  staleTime: 60_000, gcTime: 10 * 60_000, retry: false, refetchOnWindowFocus: false,
 }, mutations: { retry: false } } });
 
 export class ApiError extends Error {
@@ -55,16 +55,19 @@ export function useSession() {
   return useQuery({
     queryKey: ['/auth/me'],
     queryFn: ({ signal }) => api<AuthSession | null>('/auth/me', { signal }),
-    refetchInterval: (query) => query.state.data?.user.auth_source === 'oidc' && !query.state.error ? 30_000 : false,
+    staleTime: 60_000,
+    refetchInterval: (query) => query.state.data?.user.auth_source === 'oidc' && !query.state.error ? 60_000 : false,
   });
 }
 
-export function useApi<T>(path: string, enabled = true) {
-  return useQuery({ queryKey: [path], queryFn: ({ signal }) => api<T>(path, { signal }), enabled });
+export function useApi<T>(path: string, enabled = true, staleTime?: number) {
+  return useQuery({ queryKey: [path], queryFn: ({ signal }) => api<T>(path, { signal }), enabled, ...(staleTime !== undefined ? { staleTime } : {}) });
 }
 export const useResources = (env: string, type: NativeType, enabled = true) => useApi<ResourceList>(resourcePath(env, type), Boolean(env) && enabled);
 export const useResource = (env: string, type: NativeType, id: string, enabled = true) => useApi<ResourceItem>(resourcePath(env, type, id), Boolean(env && id) && enabled);
-export const usePlugins = (env: string, enabled = true) => useApi<Items<Plugin>>(envPath(env) + '/plugins', Boolean(env) && enabled);
+export const usePlugins = (env: string, enabled = true) => useApi<Items<Plugin>>(envPath(env) + '/plugins', Boolean(env) && enabled, 5 * 60_000);
+export const usePluginDetail = (env: string, name: string, subsystem?: string, enabled = true) =>
+  useApi<Items<Plugin>>(withQuery(envPath(env) + '/plugins', { name, subsystem, include_schema: '1' }), Boolean(env && name) && enabled, 10 * 60_000);
 export function refreshEnvironment(env: string) {
   return queryClient.invalidateQueries({ predicate: ({ queryKey }) => {
     const key = String(queryKey[0]);

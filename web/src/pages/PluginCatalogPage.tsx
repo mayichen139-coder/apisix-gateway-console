@@ -2,8 +2,8 @@ import { ApiOutlined, DeleteOutlined, PlusOutlined, ReloadOutlined } from '@ant-
 import { Alert, App, Button, Input, Modal, Segmented, Select, Space, Table, Tabs, Tag } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, queryClient, segment, useApi, usePlugins } from '../api';
-import { EnvironmentBadge, JsonCode, PageHeader, Panel, RequestError, TableSkeleton } from '../components/Common';
+import { api, queryClient, segment, useApi, usePluginDetail, usePlugins } from '../api';
+import { Busy, EnvironmentBadge, JsonCode, PageHeader, Panel, RequestError, TableSkeleton } from '../components/Common';
 import { ChoiceField, TextField } from '../components/EditorFields';
 import { JsonEditor } from '../components/JsonEditor';
 import { useConsole, useDirty } from '../context';
@@ -26,6 +26,8 @@ export function PluginCatalogPage({ initialTab = 'catalog' }: { initialTab?: 'ca
   const live = plugins.data?.items ?? [];
   const index = mergePluginCatalog(live);
   const selected = plugin ?? index.find((entry) => entry.name === params.get('name') && (!params.get('subsystem') || entry.subsystem === params.get('subsystem')));
+  const selectedDetail = usePluginDetail(envId, selected?.name ?? '', selected?.subsystem, Boolean(selected && tab === 'catalog'));
+  const resolvedSelected = selectedDetail.data?.items?.[0] ? { ...selected, ...selectedDetail.data.items[0] } : selected;
   const rows = index.filter((entry) => (!scope || scope === entry.subsystem) && (!category || category === entry.category) &&
     (mode === 'all' || mode === 'loaded' && entry.loaded || mode === 'unloaded' && Boolean(plugins.data) && !entry.loaded && !entry.custom || mode === 'custom' && entry.custom) &&
     [entry.name, entry.category, entry.desc].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
@@ -66,14 +68,14 @@ export function PluginCatalogPage({ initialTab = 'catalog' }: { initialTab?: 'ca
       </div></Panel> },
       { key: 'templates', label: '配置模板', children: <Templates plugins={index} /> },
     ]} />
-    {selected && tab === 'catalog' && <Modal open title={<Space wrap><ApiOutlined aria-hidden="true"  />{selected.name}<EnvironmentBadge env={env} /></Space>}
+    {selected && resolvedSelected && tab === 'catalog' && <Modal open title={<Space wrap><ApiOutlined aria-hidden="true"  />{selected.name}<EnvironmentBadge env={env} /></Space>}
       onCancel={closePlugin} footer={<Button onClick={closePlugin}>关闭</Button>} width={780}>
       <div className="stack"><Space wrap><Tag>{selected.subsystem.toUpperCase()}</Tag><Tag>P {selected.priority}</Tag><Tag>{selected.category}</Tag>
-        {selected.custom && <Tag color="purple">自研</Tag>}</Space>{selected.desc && <p>{selected.desc}</p>}
-        {selected.schema ? <Tabs items={[
-          { key: 'schema', label: '插件 Schema', children: <JsonCode value={selected.schema} copy redact={false} /> },
-          { key: 'metadata', label: '元数据 Schema', children: selected.metadata_schema ? <JsonCode value={selected.metadata_schema} copy redact={false} /> : <span className="muted">当前环境未返回元数据 Schema</span> },
-          { key: 'consumer', label: '消费者 Schema', children: selected.consumer_schema ? <JsonCode value={selected.consumer_schema} copy redact={false} /> : <span className="muted">当前环境未返回消费者 Schema</span> },
+        {selected.custom && <Tag color="purple">自定义</Tag>}</Space>{selected.desc && <p>{selected.desc}</p>}
+        {selectedDetail.isLoading ? <Busy /> : resolvedSelected.schema ? <Tabs items={[
+          { key: 'schema', label: '插件 Schema', children: <JsonCode value={resolvedSelected.schema} copy /> },
+          { key: 'metadata', label: '元数据 Schema', children: resolvedSelected.metadata_schema ? <JsonCode value={resolvedSelected.metadata_schema} copy /> : <span className="muted">当前环境未返回元数据 Schema</span> },
+          { key: 'consumer', label: '消费者 Schema', children: resolvedSelected.consumer_schema ? <JsonCode value={resolvedSelected.consumer_schema} copy /> : <span className="muted">当前环境未返回消费者 Schema</span> },
         ]} /> : <Alert showIcon type="info" message="当前环境未返回此插件的实时 Schema。" />}</div>
     </Modal>}
   </>;
@@ -116,6 +118,7 @@ function Templates({ plugins }: { plugins: Plugin[] }) {
   </>;
 }
 function TemplateEditor({ plugins, onClose }: { plugins: Plugin[]; onClose: () => void }) {
+  const { envId } = useConsole();
   const { message } = App.useApp();
   const [name, setName] = useState('');
   const [selected, setSelected] = useState<string>();
@@ -124,6 +127,7 @@ function TemplateEditor({ plugins, onClose }: { plugins: Plugin[]; onClose: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const plugin = plugins.find((entry) => pluginKey(entry) === selected);
+  const pluginDetail = usePluginDetail(envId, plugin?.name ?? '', plugin?.subsystem, Boolean(plugin));
   useDirty(Boolean(name || selected || desc || text !== '{}'));
   async function create() {
     if (!plugin || !name.trim()) return;
@@ -144,7 +148,7 @@ function TemplateEditor({ plugins, onClose }: { plugins: Plugin[]; onClose: () =
         <ChoiceField label="插件及子系统" options={plugins.map((entry) => ({ value: pluginKey(entry), label: entry.name + ' · ' + entry.subsystem.toUpperCase() }))}
           value={selected} onChange={setSelected} /></div>
       <TextField label="说明" value={desc} onChange={(value) => setDesc(value ?? '')} />
-      <JsonEditor key={selected} value={text} onChange={setText} schema={plugin?.schema} height={310} />
+      <JsonEditor key={selected} value={text} onChange={setText} schema={pluginDetail.data?.items?.[0]?.schema ?? plugin?.schema} height={310} />
       {error && <Alert showIcon type="error" message={error} />}
     </div>
   </Modal>;

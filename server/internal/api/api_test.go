@@ -449,3 +449,34 @@ func TestAuthInfoWatermarkToggle(t *testing.T) {
 		t.Fatalf("expected watermark enabled with option, got: %s", res2.Body.String())
 	}
 }
+
+func TestPerformanceCompressionCachingAndSlimPlugins(t *testing.T) {
+	app := testAPI(t)
+	token, _ := signIn(t, app, "admin", "Admin@123456")
+
+	// 1. Default /plugins omits bulky schemas; single-plugin lookup includes schema
+	slim := call(t, app, "GET", "/api/v1/envs/test/plugins", "", token, 200)
+	if strings.Contains(slim.Body.String(), `"schema":`) {
+		t.Fatal("default /plugins response should omit schemas")
+	}
+	single := call(t, app, "GET", "/api/v1/envs/test/plugins?name=cors&include_schema=1", "", token, 200)
+	if !strings.Contains(single.Body.String(), `"name":"cors"`) || !strings.Contains(single.Body.String(), `"schema":`) {
+		t.Fatalf("single-plugin schema query failed: %s", single.Body.String())
+	}
+
+	// 2. Gzip compression activates when client accepts gzip
+	req := httptest.NewRequest("GET", "/api/v1/envs/test/plugins", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept-Encoding", "gzip")
+	w := httptest.NewRecorder()
+	app.ServeHTTP(w, req)
+	if w.Code != 200 || w.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("expected gzipped API response, got code=%d encoding=%q", w.Code, w.Header().Get("Content-Encoding"))
+	}
+
+	// 3. Index SPA returns no-cache
+	idx := call(t, app, "GET", "/", "", "", 200)
+	if idx.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("expected index Cache-Control=no-cache, got %q", idx.Header().Get("Cache-Control"))
+	}
+}

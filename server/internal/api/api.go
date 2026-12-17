@@ -15,6 +15,7 @@ import (
 	"apisix-console/internal/service"
 	"apisix-console/internal/store"
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 	"modernc.org/sqlite"
 )
@@ -40,7 +41,9 @@ func New(svc *service.Service, sessions *auth.Auth, spa http.Handler, opts ...Op
 		}
 	}
 	r := chi.NewRouter()
-	r.Use(requestID, recoverJSON)
+	r.Use(requestID, recoverJSON, middleware.Compress(5,
+		"application/json", "text/javascript", "application/javascript",
+		"text/css", "text/html", "image/svg+xml", "text/plain"))
 	r.Route("/api", func(r chi.Router) {
 		r.Use(cors)
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "NOT_FOUND", "API endpoint not found") })

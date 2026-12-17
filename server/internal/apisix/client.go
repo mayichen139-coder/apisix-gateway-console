@@ -122,9 +122,9 @@ type PluginCatalogItem struct {
 	Custom         bool           `json:"custom"`
 	Phases         []string       `json:"phases"`
 	Desc           string         `json:"desc"`
-	Schema         map[string]any `json:"schema"`
-	MetadataSchema map[string]any `json:"metadata_schema"`
-	ConsumerSchema map[string]any `json:"consumer_schema"`
+	Schema         map[string]any `json:"schema,omitempty"`
+	MetadataSchema map[string]any `json:"metadata_schema,omitempty"`
+	ConsumerSchema map[string]any `json:"consumer_schema,omitempty"`
 	BoundCount     int            `json:"bound_count"`
 }
 type GatewayClient interface {
@@ -150,7 +150,16 @@ type Factory struct {
 }
 
 func NewFactory(cipher *crypto.Cipher) *Factory {
-	return &Factory{cipher: cipher, http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, mocks: map[string]*mockClient{}, reals: map[string]*realClient{}}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 128
+	transport.MaxIdleConnsPerHost = 32
+	transport.IdleConnTimeout = 90 * time.Second
+	return &Factory{
+		cipher: cipher,
+		http:   &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		mocks:  map[string]*mockClient{},
+		reals:  map[string]*realClient{},
+	}
 }
 func (f *Factory) Client(env store.Environment) (GatewayClient, error) {
 	f.mu.Lock()
@@ -170,7 +179,11 @@ func (f *Factory) Client(env store.Environment) (GatewayClient, error) {
 	if err != nil {
 		return nil, errors.New("could not decrypt APISIX Admin Key")
 	}
-	c := &realClient{env: env, key: string(key), http: f.http, cache: map[string]cacheEntry{}, listCache: map[string]listCacheEntry{}}
+	c := &realClient{
+		env: env, key: string(key), http: f.http,
+		cache: map[string]cacheEntry{}, listCache: map[string]listCacheEntry{},
+		cacheInflight: map[string]*cacheFlight{}, listInflight: map[string]*listFlight{},
+	}
 	f.reals[env.ID] = c
 	return c, nil
 }
@@ -190,13 +203,26 @@ type listCacheEntry struct {
 	items   []RawItem
 	expires time.Time
 }
+type cacheFlight struct {
+	done chan struct{}
+	body []byte
+	err  error
+}
+type listFlight struct {
+	done  chan struct{}
+	items []RawItem
+	err   error
+}
 type realClient struct {
-	env       store.Environment
-	key       string
-	http      *http.Client
-	mu        sync.Mutex
-	cache     map[string]cacheEntry
-	listCache map[string]listCacheEntry
+	env           store.Environment
+	key           string
+	http          *http.Client
+	mu            sync.Mutex
+	cache         map[string]cacheEntry
+	listCache     map[string]listCacheEntry
+	cacheInflight map[string]*cacheFlight
+	listInflight  map[string]*listFlight
+	listGen       uint64
 }
 type upstreamError struct {
 	status          int
@@ -288,35 +314,54 @@ func (c *realClient) read(ctx context.Context, method, path string, payload map[
 func (c *realClient) cached(ctx context.Context, index int, path string) ([]byte, error) {
 	key := fmt.Sprintf("%d:%s", index, path)
 	c.mu.Lock()
-	entry, ok := c.cache[key]
-	c.mu.Unlock()
-	if ok && time.Now().Before(entry.expires) {
+	if entry, ok := c.cache[key]; ok && time.Now().Before(entry.expires) {
+		c.mu.Unlock()
 		return entry.body, nil
 	}
+	if flight, ok := c.cacheInflight[key]; ok {
+		c.mu.Unlock()
+		select {
+		case <-flight.done:
+			return flight.body, flight.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	flight := &cacheFlight{done: make(chan struct{})}
+	c.cacheInflight[key] = flight
+	c.mu.Unlock()
+
+	fetchCtx := context.WithoutCancel(ctx)
 	var data []byte
 	var err error
 	if index < 0 {
-		data, err = c.read(ctx, http.MethodGet, path, nil)
+		data, err = c.read(fetchCtx, http.MethodGet, path, nil)
 	} else {
-		data, _, err = c.request(ctx, index, http.MethodGet, path, nil)
+		data, _, err = c.request(fetchCtx, index, http.MethodGet, path, nil)
 	}
-	if err != nil {
-		return nil, err
-	}
+
 	c.mu.Lock()
-	if len(c.cache) >= 256 {
-		var oldest string
-		var expiry time.Time
-		for id, entry := range c.cache {
-			if oldest == "" || entry.expires.Before(expiry) {
-				oldest, expiry = id, entry.expires
+	if err == nil {
+		if len(c.cache) >= 256 {
+			var oldest string
+			var expiry time.Time
+			for id, entry := range c.cache {
+				if oldest == "" || entry.expires.Before(expiry) {
+					oldest, expiry = id, entry.expires
+				}
 			}
+			delete(c.cache, oldest)
 		}
-		delete(c.cache, oldest)
+		c.cache[key] = cacheEntry{data, time.Now().Add(2 * time.Minute)}
 	}
-	c.cache[key] = cacheEntry{data, time.Now().Add(30 * time.Second)}
+	flight.body, flight.err = data, err
+	delete(c.cacheInflight, key)
+	close(flight.done)
 	c.mu.Unlock()
-	return data, nil
+	if ctx.Err() != nil && err != nil {
+		return nil, ctx.Err()
+	}
+	return data, err
 }
 
 func decode(body []byte, out any) error {
@@ -435,6 +480,7 @@ func (c *realClient) listPath(ctx context.Context, kind, path string, paginate b
 
 func (c *realClient) invalidateLists() {
 	c.mu.Lock()
+	c.listGen++
 	clear(c.listCache)
 	c.mu.Unlock()
 }
@@ -449,19 +495,43 @@ func (c *realClient) List(ctx context.Context, kind string) ([]RawItem, error) {
 		c.mu.Unlock()
 		return out, nil
 	}
+	if flight, ok := c.listInflight[kind]; ok {
+		c.mu.Unlock()
+		select {
+		case <-flight.done:
+			if flight.err != nil {
+				return nil, flight.err
+			}
+			return append([]RawItem(nil), flight.items...), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	gen := c.listGen
+	flight := &listFlight{done: make(chan struct{})}
+	c.listInflight[kind] = flight
 	c.mu.Unlock()
 
 	path, err := resourcePath(kind, "")
-	if err != nil {
-		return nil, err
+	var items []RawItem
+	if err == nil {
+		items, err = c.listPath(context.WithoutCancel(ctx), kind, path, kind != "plugin_metadata")
 	}
-	items, err := c.listPath(ctx, kind, path, kind != "plugin_metadata")
-	if err != nil {
-		return nil, err
-	}
+
 	c.mu.Lock()
-	c.listCache[kind] = listCacheEntry{items: append([]RawItem(nil), items...), expires: time.Now().Add(6 * time.Second)}
+	if err == nil && c.listGen == gen {
+		c.listCache[kind] = listCacheEntry{items: append([]RawItem(nil), items...), expires: time.Now().Add(15 * time.Second)}
+	}
+	flight.items, flight.err = items, err
+	delete(c.listInflight, kind)
+	close(flight.done)
 	c.mu.Unlock()
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, err
+	}
 	return items, nil
 }
 func (c *realClient) Get(ctx context.Context, kind, id string) (*RawItem, error) {
@@ -908,7 +978,6 @@ func (c *realClient) Probe(ctx context.Context) (*ProbeResult, error) {
 	}
 	c.mu.Lock()
 	clear(c.cache)
-	clear(c.listCache)
 	c.mu.Unlock()
 	return out, nil
 }

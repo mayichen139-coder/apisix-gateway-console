@@ -63,7 +63,7 @@ export function HttpRoutesPage() {
   }
   const expandedGroups = filters.groups ?? [...groups.keys()];
   const allExpanded = [...groups.keys()].every((host) => expandedGroups.includes(host));
-  const loading = routes.isLoading || context.loading;
+  const loading = routes.isLoading;
   const columns: ColumnsType<Row> = [
     { title: '路由名称 / ID', width: 180, render: (_, { item }) => <><Link className="table-link" to={detailPath('routes', item.id)}>{label(item)}</Link>
       <small className="table-meta mono">{item.id}</small><Space size={4} wrap>

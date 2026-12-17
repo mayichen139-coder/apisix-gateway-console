@@ -1,5 +1,6 @@
 import { Alert, Button, Input, InputNumber, Modal, Progress, Segmented, Slider, Space, Tag } from 'antd';
 import { useEffect, useState } from 'react';
+import { usePluginDetail } from '../api';
 import { useConsole } from '../context';
 import type { Json, JsonObject, Plugin } from '../types';
 import { array, change, errorText, num, object, parseObject, pretty, str, strings } from '../utils/json';
@@ -13,10 +14,12 @@ interface Props { name: string; config: JsonObject; schema?: Plugin['schema']; o
 const supported = ['forward-auth', 'proxy-rewrite', 'traffic-split', 'limit-count', 'cors', 'real-ip'];
 export function PluginVisualModal(props: Props) { return <PluginEditor key={props.name} {...props} />; }
 function PluginEditor({ name, config, schema, onApply, onClose }: Props) {
-  const { env } = useConsole();
+  const { env, envId } = useConsole();
   const [doc, setDoc] = useState(config);
   const [text, setText] = useState(pretty(config));
   const [mode, setMode] = useState(supported.includes(name) ? '表单' : 'JSON');
+  const detail = usePluginDetail(envId, name, undefined, !schema && mode === 'JSON');
+  const resolvedSchema = schema ?? detail.data?.items?.[0]?.schema;
   const [error, setError] = useState('');
   const [invalidFields, setInvalidFields] = useState<string[]>([]);
   const invalid = (field: string, status: boolean) => setInvalidFields((items) =>
@@ -55,7 +58,7 @@ function PluginEditor({ name, config, schema, onApply, onClose }: Props) {
     <div className="stack">
       {supported.includes(name) && <Segmented options={['表单', 'JSON']} value={mode} onChange={toggle} disabled={mode === '表单' && invalidFields.length > 0} />}
       {error && <Alert showIcon type="error" message={error} />}
-      {mode === 'JSON' ? <JsonEditor value={text} onChange={setText} schema={schema} label={name + ' JSON 配置'} /> :
+      {mode === 'JSON' ? <JsonEditor value={text} onChange={setText} schema={resolvedSchema} label={name + ' JSON 配置'} /> :
         <div className="stack">{forms[name]?.()}
           <ToggleField label="停用此插件（_meta.disable）" value={object(doc._meta).disable}
             onChange={(value) => set('_meta', { ...object(doc._meta), disable: value })} />

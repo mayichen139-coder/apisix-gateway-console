@@ -85,8 +85,8 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
     }, 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  const environments = useApi<Items<Environment>>('/envs');
-  const authInfo = useApi<AuthInfo>('/auth/info');
+  const environments = useApi<Items<Environment>>('/envs', true, 5 * 60_000);
+  const authInfo = useApi<AuthInfo>('/auth/info', true, 5 * 60_000);
   const watermarkEnabled = Boolean(authInfo.data?.watermark_enabled);
   const fetching = useIsFetching({ predicate: ({ queryKey }) => queryKey[0] !== '/auth/me' && queryKey[0] !== '/auth/info' }) > 0;
   const [selected, setSelected] = useState(() => localStorage.getItem('apisix-env') ?? '');
