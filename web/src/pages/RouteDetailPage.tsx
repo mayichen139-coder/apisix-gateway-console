@@ -162,6 +162,11 @@ function Workspace({ live, creating, failed, reload }: {
       </Space>}
       actions={<>
         <Button icon={<ExperimentOutlined aria-hidden="true" />} disabled={invalid} onClick={() => setSimulate(true)}>模拟</Button>
+        {canWrite && !readOnly && <>
+          {draft.dirty && <Button onClick={() => { rebase(creating ? base : live); setReset(old => old + 1); }}>放弃修改</Button>}
+          <Button type="primary" disabled={(!creating && !draft.dirty) || invalid || unknown || failed || routes.isLoading || Boolean(routes.error)}
+            onClick={submit}>{changed > 0 ? `检查并保存 (${changed})` : '检查并保存'}</Button>
+        </>}
         {lockButton}
         {!creating && base && <Dropdown trigger={['click']} menu={{ items: [
           { key: 'reload', label: '刷新', onClick: () => { void reload(); void context.retry(); void routes.refetch(); } },

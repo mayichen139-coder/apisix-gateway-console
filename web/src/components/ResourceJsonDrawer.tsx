@@ -205,11 +205,13 @@ function ResourceJsonForm({ type, live, username, failed, onSaved, onClose, chil
         {(draft.parseError || error) && <Alert type="error" showIcon message={draft.parseError || error} />}
       </div>
     </ReadOnlyProvider>
-    {!readOnly && (!live || draft.dirty) && <Space wrap>
-      {live ? <Button onClick={() => { draft.reset(); setError(''); }}>放弃修改</Button> : <Button onClick={onClose}>取消</Button>}
-      <Button type="primary" onClick={submit} disabled={failed || !!draft.parseError}>
-        {creds ? '预览并保存凭证' : 'Dry-Run 校验并保存'}</Button>
-    </Space>}
+    {!readOnly && <div className="editor-actions">
+      <Space wrap>
+        {live ? <Button disabled={!draft.dirty} onClick={() => { draft.reset(); setError(''); }}>放弃修改</Button> : <Button onClick={onClose}>取消</Button>}
+        <Button type="primary" onClick={submit} disabled={(!!live && !draft.dirty) || failed || !!draft.parseError}>
+          {creds ? '预览并保存凭证' : 'Dry-Run 校验并保存'}</Button>
+      </Space>
+    </div>}
     {references.error && <RequestError error={references.error} retry={references.refetch} />}
     {live && !creds && references.isLoading && <span className="muted">正在加载引用…</span>}
     {live && references.data?.references && <div className="stack"><strong>引用关系</strong>

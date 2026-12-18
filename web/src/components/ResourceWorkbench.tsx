@@ -112,6 +112,8 @@ function Workspace({ type, render, creating, live, error, reload }: Props & {
     return <section aria-label={title}><Panel title={title}>{body}</Panel></section>;
   }
   const idField = creating && <TextField path="id" label={noun + ' ID'} value={draft.id} placeholder={str(doc.id)} onChange={v => draft.setId(v ?? '')} />;
+  const changed = fieldChanges(initial, doc).length + Number(creating && !!draft.id);
+  const saveDisabled = (!creating && !draft.dirty) || invalid || !!error || creating && !index.isSuccess || service && !!doc.upstream_id && !upstreams.isSuccess;
   return <>
     <PageHeader title={title} back={back} trail={[{ label: '服务与上游' }, { label: resourceNames[type], to: back }, { label: title }]}
       description={<Space wrap>
@@ -122,6 +124,10 @@ function Workspace({ type, render, creating, live, error, reload }: Props & {
           (displayLogin(live.last_operator_name || live.last_operator_id) || '—') + ' · ' + formatDate(live.last_operated_at ?? live.value.update_time)}</span>}
       </Space>}
       actions={<>
+        {canWrite && !readOnly && <>
+          {draft.dirty && <Button onClick={() => reset(creating ? base : live)}>放弃修改</Button>}
+          <Button type="primary" disabled={saveDisabled} onClick={submit}>{changed > 0 ? `检查并保存 (${changed})` : '检查并保存'}</Button>
+        </>}
         {lockButton}
         {!creating && base && <Dropdown trigger={['click']} menu={{ items: [
           { key: 'reload', label: '刷新', onClick: () => { void reload(); if (service) void upstreams.refetch(); } },
@@ -170,12 +176,11 @@ function Workspace({ type, render, creating, live, error, reload }: Props & {
       </ReadOnlyProvider>
     </div>
     {canWrite && (creating || draft.dirty) ? <div className="editor-actions">
-      <EnvironmentBadge env={env} /><strong>{fieldChanges(initial, doc).length + Number(creating && !!draft.id)} 项改动</strong>
+      <EnvironmentBadge env={env} /><strong>{changed} 项改动</strong>
       <DraftIssues draft={draft} issues={tried ? issues : []} locate={locate} />
       <div className="editor-action-controls">
         <Button onClick={() => reset(creating ? base : live)}>放弃修改</Button>
-        <Button type="primary" disabled={invalid || !!error || creating && !index.isSuccess || service && !!doc.upstream_id && !upstreams.isSuccess}
-          onClick={submit}>检查并保存</Button>
+        <Button type="primary" disabled={saveDisabled} onClick={submit}>检查并保存</Button>
       </div>
     </div> : <div className="draft-bar-space" />}
     <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} onLocate={locate}

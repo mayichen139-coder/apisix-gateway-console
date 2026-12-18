@@ -262,7 +262,7 @@ export function Layout({ user, authAdminURL, dark, toggleTheme }: {
       </div>
     </div>;
   return <ConsoleContext.Provider value={shared}>
-    {watermarkEnabled ? <Watermark inherit zIndex={100} rotate={-22} gap={[150, 120]} content={[watermarkUser, today]}
+    {watermarkEnabled ? <Watermark inherit style={{ overflow: 'clip' }} zIndex={100} rotate={-22} gap={[150, 120]} content={[watermarkUser, today]}
       font={{ fontSize: 13, color: dark ? 'rgba(241, 245, 249, 0.065)' : 'rgba(15, 23, 42, 0.065)' }}>{shell}</Watermark> : shell}
     {command && envId && <CommandPalette pages={pageCommands} switchEnv={switchEnv} onClose={() => { setCommand(false); window.setTimeout(() => searchButton.current?.focus(), 0); }} />}
     <Modal title="离开当前页面并丢弃草稿？" open={blocker.state === 'blocked'} okText="放弃草稿" cancelText="继续编辑"

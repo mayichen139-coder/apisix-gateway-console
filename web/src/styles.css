@@ -304,7 +304,7 @@ a.topology-stage:hover { transform: translateY(-2px); box-shadow: var(--shadow-h
 .step-title { display: inline-flex; align-items: center; gap: 9px; }
 .step-number { display: inline-grid; place-items: center; min-width: 26px; min-height: 23px; padding: 0 4px; color: var(--test-fg); background: var(--brand-soft);
   border: 1px solid var(--brand-border); border-radius: 6px; font-size: 11px; font-weight: 700; }
-.editor-actions { position: sticky; z-index: 5; bottom: 0; padding: 10px 14px; margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+.editor-actions { position: sticky; z-index: 12; bottom: 0; padding: 10px 14px; margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
   background: var(--glass-surface); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: var(--radius-md) var(--radius-md) 0 0; box-shadow: 0 -5px 15px #0f172a0d; }
 .editor-action-state, .editor-action-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .editor-action-controls { margin-inline-start: auto; justify-content: flex-end; }
