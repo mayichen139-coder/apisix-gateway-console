@@ -1,9 +1,9 @@
-import { ArrowLeftOutlined, CheckCircleOutlined, CopyOutlined, ReloadOutlined, WarningOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, CheckCircleOutlined, CopyOutlined, ReloadOutlined, SyncOutlined, WarningOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Card, Empty, Result, Skeleton, Space, Tag, Tooltip } from 'antd';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ApiError, withQuery } from '../api';
+import { api, ApiError, envPath, refreshEnvironment, withQuery } from '../api';
 import { BreadcrumbBar } from './BreadcrumbBar';
 import type { Crumb } from './BreadcrumbBar';
 import { useConsole } from '../context';
@@ -142,8 +142,35 @@ export function RequestError({ error, retry }: { error: unknown; retry?: () => u
   return <Alert showIcon type="error" message={errorText(error)}
     action={retry && <Button size="small" onClick={() => void retry()}>重试</Button>} />;
 }
-export function Drift({ visible }: { visible?: boolean }) {
-  return visible ? <Alert showIcon type="warning" message="线上配置存在外部变更，请核对后再操作" /> : null;
+export function Drift({ visible, action }: { visible?: boolean; action?: ReactNode }) {
+  return visible ? <Alert showIcon type="warning" message="线上配置存在外部变更，请核对后再操作" action={action} /> : null;
+}
+export function SyncDriftButton({ resourceType, resourceId, types, disabled, label = '同步为当前基线', onSynced }: {
+  resourceType?: ResourceType; resourceId?: string; types?: ResourceType[]; disabled?: boolean; label?: string; onSynced?: () => void;
+}) {
+  const { envId, canWrite } = useConsole();
+  const { message } = App.useApp();
+  const [busy, setBusy] = useState(false);
+  if (!canWrite || !envId) return null;
+  async function sync() {
+    setBusy(true);
+    try {
+      const res = await api<{ synced: { resource_id: string; version_no: number }[]; skipped: number }>(envPath(envId) + '/sync-drift', {
+        method: 'POST',
+        body: { resource_type: resourceType, resource_id: resourceId, types },
+      });
+      await refreshEnvironment(envId);
+      const count = res.synced?.length ?? 0;
+      if (count > 0) void message.success(resourceId ? `已同步线上配置为新基线 v${res.synced[0].version_no}` : `已同步 ${count} 项漂移配置为新基线`);
+      else void message.info('当前线上配置与最新基线已一致');
+      onSynced?.();
+    } catch (error) {
+      void message.error(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Button size="small" icon={<SyncOutlined aria-hidden="true" />} loading={busy} disabled={disabled} onClick={() => void sync()}>{label}</Button>;
 }
 export function EmptyState({ description = '暂无数据' }: { description?: string }) {
   return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={description} />;

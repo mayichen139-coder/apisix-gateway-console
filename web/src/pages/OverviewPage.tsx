@@ -3,7 +3,7 @@ import { Alert, Button, Space, Tag } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, envPath, useApi, usePlugins, withQuery } from '../api';
-import { EnvironmentBadge, OverviewSkeleton, PageHeader, Panel, RequestError } from '../components/Common';
+import { EnvironmentBadge, OverviewSkeleton, PageHeader, Panel, RequestError, SyncDriftButton } from '../components/Common';
 import { ProbeCards } from '../components/ProbeCards';
 import { useConsole } from '../context';
 import { canOpenPage, detailPath, editPath, historyPath, paths } from '../navigation';
@@ -79,7 +79,10 @@ export function OverviewPage() {
       <div className="overview-grid">
         <div className="stack">
           <Panel title={<Space><WarningOutlined aria-hidden />异常与漂移</Space>}
-            extra={issues.length > 0 && <Tag color="warning">{issues.length} 项</Tag>}>
+            extra={<Space size={6}>
+              {issues.some(i => i.kind === 'drift') && <SyncDriftButton label="同步漂移基线" onSynced={() => { void overview.refetch(); }} />}
+              {issues.length > 0 && <Tag color="warning">{issues.length} 项</Tag>}
+            </Space>}>
             <div className="stack">
               {unknown.length > 0 && <Alert type="warning" showIcon message="部分资源未完成检查"
                 description={<Space wrap>{unknown.map(type => <Link key={type}

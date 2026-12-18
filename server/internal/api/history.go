@@ -21,6 +21,30 @@ func (a *API) snapshots(w http.ResponseWriter, r *http.Request) {
 	items, err := a.svc.ListSnapshots(r.Context(), envID(r), store.SnapshotFilter{Type: q.Get("resource_type"), ResourceID: q.Get("resource_id"), Status: q.Get("status"), Query: q.Get("q")})
 	reply(w, fields{"items": items}, err)
 }
+func (a *API) syncDrift(w http.ResponseWriter, r *http.Request) {
+	if !auth.RequireEnvWrite(w, r, envID(r)) {
+		return
+	}
+	var in struct {
+		ResourceType string   `json:"resource_type"`
+		ResourceID   string   `json:"resource_id"`
+		Types        []string `json:"types"`
+		Summary      string   `json:"summary"`
+	}
+	if !body(w, r, &in, true) {
+		return
+	}
+	var (
+		res service.SyncDriftResult
+		err error
+	)
+	if in.ResourceType != "" && in.ResourceID != "" {
+		res, err = a.svc.SyncDrift(r.Context(), actor(w, r), envID(r), in.ResourceType, in.ResourceID, in.Summary)
+	} else {
+		res, err = a.svc.SyncEnvironmentDrift(r.Context(), actor(w, r), envID(r), in.Types, in.Summary)
+	}
+	reply(w, res, err)
+}
 func (a *API) previewRollback(w http.ResponseWriter, r *http.Request) {
 	result, err := a.svc.PreviewRollback(r.Context(), envID(r), chi.URLParam(r, "snapId"))
 	reply(w, result, err)

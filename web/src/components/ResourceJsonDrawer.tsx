@@ -8,7 +8,7 @@ import { canOpenPage, historyPath, paths } from '../navigation';
 import type { Items, JsonObject, NativeType, ResourceItem, ResourceType } from '../types';
 import { resourceNames } from '../types';
 import { formatDate, label, listOrSingle, object, str } from '../utils/json';
-import { Busy, Drift, EnvironmentBadge, References, RequestError, ResourceLink } from './Common';
+import { Busy, Drift, EnvironmentBadge, References, RequestError, ResourceLink, SyncDriftButton } from './Common';
 import { ChoiceField, CopyButton, Field, NumberField, ReadOnlyProvider, TagsField, TextField, ToggleField, useReadOnly } from './EditorFields';
 import { JsonEditor } from './JsonEditor';
 import { MutationConfirmModal } from './MutationConfirmModal';
@@ -191,7 +191,8 @@ function ResourceJsonForm({ type, live, username, failed, onSaved, onClose, chil
         {canWrite && <Button danger icon={<DeleteOutlined aria-hidden="true" />} disabled={draft.dirty || failed}
           onClick={() => setMutation({ type, username, id: live.id, method: 'DELETE', value: live.value, hash: live.hash })}>删除</Button>}
       </Space></div>}
-    <Drift visible={live?.external_drift} />
+    <Drift visible={live?.external_drift}
+      action={live && !creds ? <SyncDriftButton resourceType={type} resourceId={live.id} disabled={draft.dirty} /> : undefined} />
     {failed && <Alert showIcon type="error" message="线上配置读取失败" />}
     {draft.dirty && <Tag color="orange">未保存草稿</Tag>}
     {creds && <strong>Consumer · {username}</strong>}

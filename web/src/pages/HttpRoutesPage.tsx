@@ -8,7 +8,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useResource, useResources } from '../api';
-import { Busy, Drift, EmptyState, EnvironmentBadge, LastOperatorCell, PageHeader, Panel, PluginChain, RequestError, ResourceLink, SourceBadge, TableSkeleton, UpstreamLink } from '../components/Common';
+import { Busy, Drift, EmptyState, EnvironmentBadge, LastOperatorCell, PageHeader, Panel, PluginChain, RequestError, ResourceLink, SourceBadge, SyncDriftButton, TableSkeleton, UpstreamLink } from '../components/Common';
 import { useConsole, useRouteContext } from '../context';
 import { methodClass } from '../components/EditorFields';
 import { detailPath, editPath, historyPath } from '../navigation';
@@ -142,6 +142,7 @@ export function HttpRoutesPage() {
         <div className="toolbar spread">
           <span className="muted" role="status">{loading ? '正在读取路由…' : `${found.length} / ${routes.data?.total ?? items.length} 条`}</span>
           <div className="toolbar">
+            {items.some(({ item }) => item.external_drift) && <SyncDriftButton types={['routes']} label="同步漂移基线" onSynced={() => { void routes.refetch(); }} />}
             <Segmented<View> aria-label="路由列表视图" value={filters.view} onChange={(view) => setFilters({ ...filters, view }, true)}
               options={[{ label: '按 Host 分组', icon: <AppstoreOutlined aria-hidden="true" />, value: 'host' }, { label: '平铺', icon: <BarsOutlined aria-hidden="true" />, value: 'flat' }]} />
             {filters.view === 'host' && <Button disabled={loading || !groups.size}

@@ -99,7 +99,8 @@ export function RouteSections({ draft, creating, items, context, effective, comp
         </Advanced>
       </div>)}
     {panel('forward', <ForwardEditor draft={draft} context={context} effective={effective} unknown={unknown} />)}
-    {panel('plugins', <PluginOrchestration draft={draft} effective={effective.plugins} compare={compare} unknown={unknown} />)}
+    {panel('plugins', <PluginOrchestration draft={draft} effective={effective.plugins} configs={context.configs}
+      globalRules={context.globalRules} compare={compare} unknown={unknown} />)}
   </div>;
 }
 
@@ -175,10 +176,6 @@ export function ForwardEditor({ draft, context, service, effective, unknown }: {
         value={doc.enable_websocket === undefined ? 'inherit' : String(doc.enable_websocket)}
         options={[{ value: 'inherit', label: inheritWs }, { value: 'true', label: '显式启用' }, { value: 'false', label: '显式关闭' }]}
         required onChange={(value) => draft.set('enable_websocket', value === 'inherit' ? undefined : value === 'true')} />
-      {!service && <ChoiceField path="plugin_config_id" label="Plugin Config"
-        labelExtra={str(doc.plugin_config_id) && <ResourceLink type="plugin_configs" id={str(doc.plugin_config_id)}>查看 Plugin Config ↗</ResourceLink>}
-        value={doc.plugin_config_id} options={optionsFor(context.configs)}
-        onChange={(value) => draft.set('plugin_config_id', value)} placeholder="选择公共插件配置" />}
     </div>
     <Field path="target" label="上游目标模式"
       extra={upstreamMode === 'inherit' && upstream?.sourceType === 'inherited' && <UpstreamLink upstream={upstream} />}>

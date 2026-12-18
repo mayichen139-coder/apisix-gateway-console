@@ -27,13 +27,15 @@ export function useRouteContext() {
   const services = useResources(envId, 'services');
   const upstreams = useResources(envId, 'upstreams');
   const configs = useResources(envId, 'plugin_configs');
+  const globalRules = useResources(envId, 'global_rules');
   const plugins = usePlugins(envId);
   return {
     services: services.data?.items ?? emptyResources, upstreams: upstreams.data?.items ?? emptyResources,
-    configs: configs.data?.items ?? emptyResources, plugins: plugins.data?.items ?? undefined,
+    configs: configs.data?.items ?? emptyResources, globalRules: globalRules.data?.items ?? emptyResources,
+    plugins: plugins.data?.items ?? undefined,
     loading: [services, upstreams, configs, plugins].some((query) => query.isLoading),
     errors: [services, upstreams, configs, plugins].flatMap((query) => query.error ? [query.error] : []),
-    retry: () => Promise.all([services.refetch(), upstreams.refetch(), configs.refetch(), plugins.refetch()]),
+    retry: () => Promise.all([services.refetch(), upstreams.refetch(), configs.refetch(), globalRules.refetch(), plugins.refetch()]),
   };
 }
 export const snapshotsPath = (envId: string) => envPath(envId) + '/snapshots';

@@ -18,9 +18,10 @@ export function issueSection(path: string) {
   const key = path.split('.')[0];
   if (['id', 'name', 'desc', 'labels', 'status', 'priority', 'type', 'scheme'].includes(key)) return 'basic';
   if (['uri', 'uris', 'host', 'hosts', 'vars', 'methods', 'filter_func', 'remote_addr', 'remote_addrs'].includes(key)) return 'match';
-  if (['target', 'service_id', 'upstream', 'upstream_id', 'timeout', 'enable_websocket', 'plugin_config_id'].includes(key)) return 'forward';
+  if (['target', 'service_id', 'upstream', 'upstream_id', 'timeout', 'enable_websocket'].includes(key)) return 'forward';
   if (['nodes', 'discovery_type', 'discovery_args', 'service_name'].includes(key)) return 'nodes';
   if (['checks', 'plugins'].includes(key)) return key;
+  if (key === 'plugin_config_id') return 'plugins';
   if (['tls', 'keepalive_pool', 'hash_on', 'key', 'pass_host', 'upstream_host', 'retries'].includes(key)) return 'advanced';
   return 'json';
 }

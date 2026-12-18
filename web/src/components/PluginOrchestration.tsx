@@ -1,22 +1,30 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { Alert, Button, Segmented, Select, Space } from 'antd';
-import { useEffect, useState } from 'react';
+import { Button, Segmented, Select, Space, Tag } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { envPath, useApi, usePlugins } from '../api';
 import { useConsole } from '../context';
-import { editPath } from '../navigation';
-import type { Items, JsonObject, PluginTemplate } from '../types';
-import { change, object, pretty } from '../utils/json';
+import { detailPath, editPath } from '../navigation';
+import type { JsonObject, ResourceItem } from '../types';
+import { change, label, num, object, pretty, str } from '../utils/json';
+import { basePlugins } from '../utils/inheritance';
 import type { EffectivePlugin } from '../utils/inheritance';
-import { PluginPill, SourceBadge } from './Common';
+import { PluginPill, ResourceLink, SourceBadge } from './Common';
 import { focusField } from './DraftIssues';
-import { CopyButton, ReadOnlyProvider, useReadOnly, WriteActions } from './EditorFields';
+import { ChoiceField, CopyButton, ReadOnlyProvider, useReadOnly, WriteActions } from './EditorFields';
 import { PluginEditor } from './PluginEditor';
 import type { ResourceDraft } from './ResourceDraft';
 
-export function PluginOrchestration({ draft, effective, compare, service, unknown }: {
-  draft: ResourceDraft; effective: EffectivePlugin[]; service?: boolean; compare?: (plugin: EffectivePlugin) => void;
-  unknown: boolean;
+interface GlobalRulePlugin {
+  key: string; ruleId: string; ruleName: string; name: string; config: JsonObject;
+  priority: number; disabled: boolean; loaded?: boolean; isCustom: boolean;
+}
+
+const httpDefaults = new Map(basePlugins.filter(p => p.subsystem === 'http').map(p => [p.name, p]));
+
+export function PluginOrchestration({ draft, effective, configs = [], globalRules = [], compare, service, unknown }: {
+  draft: ResourceDraft; effective: EffectivePlugin[]; configs?: ResourceItem[]; globalRules?: ResourceItem[];
+  service?: boolean; compare?: (plugin: EffectivePlugin) => void; unknown: boolean;
 }) {
   const { envId } = useConsole();
   const readOnly = useReadOnly();
@@ -36,15 +44,43 @@ export function PluginOrchestration({ draft, effective, compare, service, unknow
     setExpanded(old => [...new Set([...old, name])]);
     if (!draft.focusPlugin) focusField('plugins.' + name);
   }, [draft.focusPlugin, focus]);
-  const templates = useApi<Items<PluginTemplate>>('/templates', adding);
   const current = object(draft.doc.plugins);
   const installed = (collection.data?.items ?? []).filter(p => p.subsystem.toLowerCase() === 'http' && p.loaded);
   const available = installed.filter(p => !Object.hasOwn(current, p.name));
-  const options = (templates.data?.items ?? []).filter(t => t.subsystem.toLowerCase() === 'http' &&
-    available.some(p => p.name === t.plugin_name));
   const invalid = draft.invalidFields.some(key => key.startsWith('plugins.'));
-  const shown = effective.filter(p => (!unknown || p.routeCfg !== undefined) &&
+
+  const globalPlugins = useMemo<GlobalRulePlugin[]>(() => {
+    if (service) return [];
+    const list: GlobalRulePlugin[] = [];
+    for (const rule of globalRules) {
+      const rulePlugins = object(rule.value.plugins);
+      for (const [name, cfg] of Object.entries(rulePlugins)) {
+        const config = object(cfg);
+        const meta = object(config._meta);
+        const info = installed.find(p => p.name === name);
+        const defaults = httpDefaults.get(name);
+        list.push({
+          key: 'global:' + rule.id + ':' + name,
+          ruleId: rule.id,
+          ruleName: label(rule),
+          name,
+          config,
+          priority: num(meta.priority, info?.priority ?? defaults?.priority ?? 0),
+          disabled: meta.disable === true,
+          loaded: info?.loaded,
+          isCustom: info?.custom ?? defaults?.custom ?? false,
+        });
+      }
+    }
+    return list.sort((a, b) => b.priority - a.priority || a.name.localeCompare(b.name));
+  }, [globalRules, installed, service]);
+
+  const globalNames = useMemo(() => new Set(globalPlugins.filter(p => !p.disabled).map(p => p.name)), [globalPlugins]);
+
+  const shown = filter === '全局规则' ? [] : effective.filter(p => (!unknown || p.routeCfg !== undefined) &&
     (filter === '全部' || (filter === '仅本地') === (p.routeCfg !== undefined)));
+  const shownGlobals = !service && (filter === '全部' || filter === '全局规则') ? globalPlugins : [];
+
   function update(name: string, value?: JsonObject) {
     const next = change(current, name, value);
     const doc = draft.doc;
@@ -57,25 +93,37 @@ export function PluginOrchestration({ draft, effective, compare, service, unknow
     setAdding(false);
     setExpanded(old => [...new Set([...old, name])]);
   }
+  const filterOptions = service ? [] : [
+    '全部', '仅本地', '仅继承',
+    ...(globalPlugins.length ? ['全局规则'] : []),
+  ];
+  const configId = str(draft.doc.plugin_config_id);
+
   return <div className="stack">
+    {!service && <ChoiceField path="plugin_config_id" label="公共插件配置（通用插件）plugin_config_id"
+      labelExtra={configId && <ResourceLink type="plugin_configs" id={configId}>查看公共插件配置 ↗</ResourceLink>}
+      value={draft.doc.plugin_config_id}
+      options={configs.map(item => ({
+        value: item.id,
+        label: `${label(item)} · ${item.id}${Object.keys(object(item.value.plugins)).length ? ` (${Object.keys(object(item.value.plugins)).join(', ')})` : ''}`,
+      }))}
+      onChange={(value) => draft.set('plugin_config_id', value)} placeholder="未绑定公共插件配置" />}
     <div className="toolbar spread">
-      {service ? <span>公共插件 · {shown.length}</span> : <Segmented value={filter} onChange={setFilter} options={['全部', '仅本地', '仅继承']} disabled={invalid} />}
+      {service ? <span>公共插件 · {shown.length}</span> :
+        <Segmented value={filterOptions.includes(filter) ? filter : '全部'} onChange={setFilter} options={filterOptions} disabled={invalid} />}
       <WriteActions><Button size="small" icon={<PlusOutlined aria-hidden="true" />} disabled={invalid || unknown}
-        onClick={() => setAdding(!adding)}>{adding ? '取消' : '添加'}</Button></WriteActions>
+        onClick={() => setAdding(!adding)}>{adding ? '取消' : '添加插件'}</Button></WriteActions>
     </div>
     {!readOnly && adding && !unknown && <div className="toolbar">
-      <Select showSearch className="grow" placeholder="选择已加载插件" aria-label="选择已加载插件"
-        options={available.map(p => ({ value: p.name }))} onChange={name => add(name,
-          object(effective.find(p => p.name === name)?.effectiveCfg))} />
-      {options.length > 0 && <Select className="grow" showSearch optionFilterProp="label" placeholder="套用模板"
-        options={options.map(t => ({ value: t.id, label: t.name }))} onChange={id => {
-          const template = options.find(t => t.id === id);
-          if (template) add(template.plugin_name, object(template.config));
-        }} />}
-      {templates.error && <Alert type="warning" message="模板加载失败" action={<Button onClick={() => void templates.refetch()}>重试</Button>} />}
+      <Select showSearch className="grow" placeholder="从已加载插件列表选择添加" aria-label="选择已加载插件" optionFilterProp="label"
+        options={available.map(p => ({
+          value: p.name,
+          label: `${p.name}${p.category ? ' · ' + p.category : ''}${globalNames.has(p.name) ? '（全局规则已生效）' : ''}`,
+        }))}
+        onChange={name => add(name, object(effective.find(p => p.name === name)?.effectiveCfg))} />
     </div>}
     {unknown && <span className="text-warn">{service ? '插件目录加载失败' : '继承状态未知'}</span>}
-    {!shown.length && !unknown && <span className="muted">暂无插件</span>}
+    {!shown.length && !shownGlobals.length && !unknown && <span className="muted">暂无插件</span>}
     {shown.map(plugin => {
       const { name, baseline, routeCfg, effectiveCfg } = plugin;
       const local = routeCfg !== undefined;
@@ -110,6 +158,34 @@ export function PluginOrchestration({ draft, effective, compare, service, unknow
             <PluginEditor key={local ? 'local' : 'inherited'} name={name} config={object(effectiveCfg)}
               schema={installed.find(p => p.name === name)?.schema} onChange={value => update(name, value)}
               onInvalid={status => draft.markInvalid(field, status)} />
+          </ReadOnlyProvider>
+        </div>}
+      </div>;
+    })}
+    {shownGlobals.map(gp => {
+      const open = expanded.includes(gp.key);
+      const hasLocal = Object.hasOwn(current, gp.name);
+      return <div key={gp.key} className="plugin-edit-row stack">
+        <div className="toolbar spread"><Space wrap>
+          <span className={'pill plugin-pill plugin_config' + (gp.isCustom ? ' custom' : '')}>{gp.name}{gp.disabled ? ' · 停用' : ''}</span>
+          <Tag color="geekblue">全局规则 · 自动生效</Tag>
+          <Link to={detailPath('global_rules', gp.ruleId, envId)}>{gp.ruleName}</Link>
+          <small className="muted">P {gp.priority}</small>
+        </Space><Space wrap>
+          <CopyButton label={'复制全局 ' + gp.name + ' JSON'} text={pretty(gp.config)} />
+          <Button size="small" aria-expanded={open}
+            onClick={() => setExpanded(old => open ? old.filter(entry => entry !== gp.key) : [...old, gp.key])}>
+            {open ? '收起' : '展开参数'}
+          </Button>
+          <WriteActions>
+            {!hasLocal && <Button size="small" disabled={invalid} onClick={() => add(gp.name, gp.config)}>复制到路由</Button>}
+            <Link to={detailPath('global_rules', gp.ruleId, envId, { edit: 'all' })}>前往全局规则</Link>
+          </WriteActions>
+        </Space></div>
+        {open && <div>
+          <ReadOnlyProvider readOnly>
+            <PluginEditor key={gp.key} name={gp.name} config={gp.config}
+              schema={installed.find(p => p.name === gp.name)?.schema} onChange={() => {}} onInvalid={() => {}} />
           </ReadOnlyProvider>
         </div>}
       </div>;

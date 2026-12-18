@@ -79,6 +79,7 @@ func New(svc *service.Service, sessions *auth.Auth, spa http.Handler, opts ...Op
 					r.Get("/schema/*", a.schema)
 					r.Get("/logs", a.logs)
 					r.Get("/snapshots", a.snapshots)
+					r.Post("/sync-drift", a.syncDrift)
 					r.Get("/snapshots/{snapId}/preview-rollback", a.previewRollback)
 					r.Post("/snapshots/{snapId}/rollback", a.rollback)
 					r.Post("/export", a.export)

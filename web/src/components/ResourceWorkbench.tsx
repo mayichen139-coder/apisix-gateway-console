@@ -14,7 +14,7 @@ import type { ParentType } from '../utils/impact';
 import { change, displayLogin, formatDate, label, pretty, str } from '../utils/json';
 import { forwardIssues } from '../utils/routeMatch';
 import { upstreamIssues } from '../utils/upstream';
-import { Drift, EnvironmentBadge, PageHeader, Panel, RequestError, ResourceId, ResourcePageState } from './Common';
+import { Drift, EnvironmentBadge, PageHeader, Panel, RequestError, ResourceId, ResourcePageState, SyncDriftButton } from './Common';
 import { DraftIssues, focusField, issueSection } from './DraftIssues';
 import { useWorkbenchLock } from './WorkbenchLock';
 import { KeyValueBuilder, ReadOnlyProvider, TextField } from './EditorFields';
@@ -142,7 +142,8 @@ function Workspace({ type, render, creating, live, error, reload }: Props & {
       {!!error && <RequestError error={error} retry={reload} />}
       {service && upstreams.error && <RequestError error={upstreams.error} retry={upstreams.refetch} />}
       {creating && index.error && <RequestError error={index.error} retry={index.refetch} />}
-      {!creating && <Drift visible={live?.external_drift} />}
+      {!creating && <Drift visible={live?.external_drift}
+        action={<SyncDriftButton resourceType={type} resourceId={id} disabled={draft.dirty} onSynced={() => { void reload(); }} />} />}
       {stale && <Alert type="warning" showIcon message="线上版本已变化，已保留本地草稿"
         action={<Button disabled={invalid || !!error} onClick={submit}>审查冲突</Button>} />}
       <ReadOnlyProvider readOnly={readOnly}>

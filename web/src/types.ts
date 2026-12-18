@@ -91,7 +91,7 @@ export interface Overview {
 }
 
 export const actionLabels: Record<string, string> = {
-  create: '新建', update: '更新', delete: '删除', rollback: '回滚', import: '导入', export: '导出',
+  create: '新建', update: '更新', delete: '删除', rollback: '回滚', sync: '同步基线', import: '导入', export: '导出',
   'pre-backup': '前置备份', create_template: '新建模板', delete_template: '删除模板',
   oidc_login: '统一认证登录', local_login: '本地登录', local_login_failed: '登录失败',
 };

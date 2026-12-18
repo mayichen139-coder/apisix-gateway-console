@@ -3,7 +3,7 @@ import { Alert, Button, Dropdown, Space, Table, Tabs, Tag, Tooltip } from 'antd'
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { queryClient, resourceReadPath, useResource, useResources, withQuery } from '../api';
-import { EnvironmentBadge, JsonCode, PageHeader, Panel, PluginPill, References, RequestError, ResourceId, ResourceLink, ResourcePageState, SourceBadge, UpstreamLink } from '../components/Common';
+import { EnvironmentBadge, JsonCode, PageHeader, Panel, PluginPill, References, RequestError, ResourceId, ResourceLink, ResourcePageState, SourceBadge, SyncDriftButton, UpstreamLink } from '../components/Common';
 import { DraftIssues, focusField, issueSection } from '../components/DraftIssues';
 import { JsonEditor } from '../components/JsonEditor';
 import { MutationConfirmModal } from '../components/MutationConfirmModal';
@@ -181,7 +181,10 @@ function Workspace({ live, creating, failed, reload }: {
       </>} />
     <div className="stack">
       {!creating && live?.external_drift && <Alert showIcon type="warning" message="线上配置存在外部变更"
-        action={<Button size="small" disabled={invalid} onClick={() => selectTab('versions')}>查看版本</Button>} />}
+        action={<Space size={6}>
+          <SyncDriftButton resourceType="routes" resourceId={id} disabled={draft.dirty} onSynced={() => { void reload(); }} />
+          <Button size="small" disabled={invalid} onClick={() => selectTab('versions')}>查看版本</Button>
+        </Space>} />}
       {stale && <Alert showIcon type="warning" message="线上版本已变化，已保留本地草稿" action={<Button disabled={invalid || unknown || failed} onClick={submit}>审查冲突</Button>} />}
       {failed && <Alert showIcon type="error" message="线上配置加载失败" action={<Button size="small" onClick={() => void reload()}>重试</Button>} />}
       {context.errors.length > 0 && <Alert type="warning" showIcon message="关联资源加载失败，继承状态未知"
