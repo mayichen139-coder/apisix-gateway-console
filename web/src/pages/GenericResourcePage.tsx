@@ -1,9 +1,11 @@
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Input, Space, Table, Tag } from 'antd';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useResources } from '../api';
 import { LastOperatorCell, PageHeader, Panel, RequestError, TableSkeleton } from '../components/Common';
+import { MutationConfirmModal } from '../components/MutationConfirmModal';
+import type { ResourceChange } from '../components/MutationConfirmModal';
 import { ResourceJsonDrawer } from '../components/ResourceJsonDrawer';
 import { useConsole } from '../context';
 import { historyPath } from '../navigation';
@@ -20,6 +22,7 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
   const { envId, env, canWrite } = useConsole();
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState('');
+  const [mutation, setMutation] = useState<ResourceChange>();
   const query = useResources(envId, type);
   const title = resourceNames[type];
   const items = (query.data?.items ?? []).filter((item) => [item.id, label(item), str(item.value.desc), item.last_operator_name ?? '', item.last_operator_id ?? '', ...strings(item.value.snis)]
@@ -49,7 +52,7 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
         <div className="toolbar spread"><Input className="filter-search" aria-label={'搜索' + title} placeholder="名称、ID 或描述"
           value={filter} allowClear onChange={(event) => setFilter(event.target.value)} /><span className="muted">{items.length} / {query.data?.total ?? 0} 项</span></div>
         {query.error && <RequestError error={query.error} retry={query.refetch} />}
-        {query.isLoading ? <TableSkeleton columns={5} /> : <Table<ResourceItem> size="small" rowKey="id" dataSource={items} scroll={{ x: 860 }} columns={[
+        {query.isLoading ? <TableSkeleton columns={5} /> : <Table<ResourceItem> size="small" rowKey="id" dataSource={items} scroll={{ x: 920 }} columns={[
           { title: '名称 / ID', render: (_, item) => <><Button className="link-compact" type="link" onClick={() => view(item.id)}>{label(item)}</Button>
             <small className="table-meta mono">{item.id}</small>{item.external_drift && <Tag color="warning">漂移</Tag>}</> },
           { title: '配置摘要', render: (_, item) => {
@@ -62,14 +65,19 @@ export function GenericResourcePage({ type }: { type: NativeType }) {
             return str(item.value.desc || item.value.group_id, '—');
           } },
           { title: '最后操作人 / 时间', width: 168, render: (_, item) => <LastOperatorCell item={item} /> },
-          { title: '操作', fixed: 'right', width: canWrite ? 146 : 94, render: (_, item) => <div className="resource-actions">
+          { title: '操作', fixed: 'right', width: canWrite ? 210 : 94, render: (_, item) => <div className="resource-actions">
             <Button size="small" type="link" onClick={() => view(item.id)}>详情</Button>
             {canWrite && <Button size="small" type="link" onClick={() => view(item.id, true)}>编辑</Button>}
             <Link to={historyPath(type, item.id, envId)}>历史</Link>
+            {canWrite && <Button size="small" type="text" danger icon={<DeleteOutlined aria-hidden="true" />}
+              onClick={() => setMutation({ type, id: item.id, hash: item.hash, method: 'DELETE', value: item.value })}>删除</Button>}
           </div> },
         ]} />}
       </div></Panel>
     </div>
     <ResourceJsonDrawer type={type} onClose={() => view()} />
+    <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} onDone={({ deleted }) => {
+      if (deleted && params.get('item') === mutation?.id) view();
+    }} />
   </>;
 }

@@ -1,4 +1,4 @@
-import { PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { Alert, Button, Segmented, Select, Space } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -95,10 +95,10 @@ export function PluginOrchestration({ draft, effective, compare, service, unknow
             {open ? '收起' : '展开参数'}
           </Button>
           <WriteActions>{local ?
-            <Button size="small" type="text" danger onClick={() => {
+            <Button size="small" type="text" danger icon={<DeleteOutlined aria-hidden="true" />} onClick={() => {
               draft.markInvalid(field, false);
               update(name);
-            }}>{baseline && !unknown ? '恢复继承' : '移除'}</Button> :
+            }}>{baseline && !unknown ? '恢复继承' : '删除'}</Button> :
             baseline && !unknown && <Space>
               <Button size="small" disabled={invalid} onClick={() => add(name, object(effectiveCfg))}>本地覆写</Button>
               <Link to={editPath(baseline.type, envId, baseline.id)}>前往来源修改</Link>

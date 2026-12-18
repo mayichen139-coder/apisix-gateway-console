@@ -2,7 +2,7 @@ import { useListState } from '../components/useListState';
 import { MutationConfirmModal } from '../components/MutationConfirmModal';
 import type { ResourceChange } from '../components/MutationConfirmModal';
 import { SimulationDrawer } from './SimulatorPage';
-import { AppstoreOutlined, BarsOutlined, ExperimentOutlined, MoreOutlined, GlobalOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, BarsOutlined, DeleteOutlined, ExperimentOutlined, MoreOutlined, GlobalOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Collapse, Drawer, Dropdown, Input, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
@@ -95,13 +95,15 @@ export function HttpRoutesPage() {
       {!effective.plugins.length && '—'}
     </Space> },
     { title: '最后操作人 / 时间', width: 168, render: (_, { item }) => <LastOperatorCell item={item} /> },
-    { title: '操作', fixed: 'right', width: canWrite ? 190 : 136, render: (_, { item }) => <div className="route-row-actions">
+    { title: '操作', fixed: 'right', width: canWrite ? 248 : 136, render: (_, { item }) => <div className="route-row-actions">
       <Link to={detailPath('routes', item.id, envId)}>查看</Link>
       <Button size="small" type="text" icon={<ExperimentOutlined aria-hidden="true" />} onClick={() => setSimulation(item)}>模拟</Button>
       {canWrite && <Button size="small" type="text" danger={item.value.status !== 0}
         onClick={() => setMutation({ type: 'routes', id: item.id, hash: item.hash, method: 'PUT',
           value: { ...item.value, status: item.value.status === 0 ? 1 : 0 } })}>
         {item.value.status === 0 ? '启用' : '停用'}</Button>}
+      {canWrite && <Button size="small" type="text" danger icon={<DeleteOutlined aria-hidden="true" />}
+        onClick={() => setMutation({ type: 'routes', id: item.id, hash: item.hash, method: 'DELETE', value: item.value })}>删除</Button>}
       <Dropdown trigger={['click']} menu={{ items: [
         { key: 'preview', label: '速览', onClick: () => setQuick(item.id) },
         ...(canWrite ? [
@@ -114,7 +116,7 @@ export function HttpRoutesPage() {
   ];
   function table(data: Row[], group?: string) {
     return <Table<Row> size="small" rowKey={(row) => row.item.id} dataSource={data} columns={columns}
-      pagination={!group || data.length > 20 ? pagination(group) : false} scroll={{ x: 1200 }} />;
+      pagination={!group || data.length > 20 ? pagination(group) : false} scroll={{ x: 1260 }} />;
   }
   return <>
     <PageHeader title="HTTP 路由" trail={[{ label: '路由管理' }, { label: 'HTTP 路由' }]}
@@ -158,9 +160,11 @@ export function HttpRoutesPage() {
                 children: table(group, 'host:' + host) }))} />}
     </div>
     {simulation && <SimulationDrawer item={simulation} onClose={() => setSimulation(undefined)} />}
-    <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} />
+    <MutationConfirmModal change={mutation} onClose={() => setMutation(undefined)} onDone={({ deleted }) => {
+      if (deleted && quick === mutation?.id) setQuick(undefined);
+    }} />
     <Drawer title={<Space wrap>路由速览<EnvironmentBadge env={env} /></Space>} width={530} open={Boolean(quick)} onClose={() => setQuick(undefined)}
-      destroyOnHidden>{quick && <RouteQuick id={quick} context={context} />}</Drawer>
+      destroyOnHidden>{quick && <RouteQuick id={quick} context={context} onDelete={(item) => setMutation({ type: 'routes', id: item.id, hash: item.hash, method: 'DELETE', value: item.value })} />}</Drawer>
   </>;
 }
 function RouteUris({ uris }: { uris: string[] }) {
@@ -190,7 +194,7 @@ function ServiceFilter({ filter, update, services }: { filter?: string; update: 
       update(value);
     }} />;
 }
-function RouteQuick({ id, context }: { id: string; context: ReturnType<typeof useRouteContext> }) {
+function RouteQuick({ id, context, onDelete }: { id: string; context: ReturnType<typeof useRouteContext>; onDelete: (item: ResourceItem) => void }) {
   const { envId, canWrite } = useConsole();
   const resource = useResource(envId, 'routes', id);
   if (resource.isLoading) return <Busy />;
@@ -210,6 +214,8 @@ function RouteQuick({ id, context }: { id: string; context: ReturnType<typeof us
     </> : <span className="mono">{formatDate(item.value.update_time)}</span>}</div>
     <PluginChain plugins={effective.plugins} compact />
     <Space wrap><Link className="ant-btn ant-btn-primary" to={detailPath('routes', id, envId)}>打开完整详情</Link>
-      {canWrite && <Link to={editPath('routes', envId, id)}>编辑路由</Link>}<Link to={historyPath('routes', id, envId)}>版本历史</Link></Space>
+      {canWrite && <Link to={editPath('routes', envId, id)}>编辑路由</Link>}
+      <Link to={historyPath('routes', id, envId)}>版本历史</Link>
+      {canWrite && <Button danger icon={<DeleteOutlined aria-hidden="true" />} onClick={() => onDelete(item)}>删除</Button>}</Space>
   </div>;
 }

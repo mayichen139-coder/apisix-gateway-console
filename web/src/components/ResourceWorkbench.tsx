@@ -1,4 +1,4 @@
-import { MoreOutlined } from '@ant-design/icons';
+import { DeleteOutlined, MoreOutlined } from '@ant-design/icons';
 import { Alert, Button, Dropdown, Space, Tabs, Tag } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -129,12 +129,12 @@ function Workspace({ type, render, creating, live, error, reload }: Props & {
           <Button type="primary" disabled={saveDisabled} onClick={submit}>{changed > 0 ? `检查并保存 (${changed})` : '检查并保存'}</Button>
         </>}
         {lockButton}
+        {canWrite && !creating && base && <Button danger icon={<DeleteOutlined aria-hidden="true" />} disabled={draft.dirty || Boolean(error) || stale}
+          onClick={() => setMutation({ type, id, method: 'DELETE', value: doc, hash: base.hash })}>删除</Button>}
         {!creating && base && <Dropdown trigger={['click']} menu={{ items: [
           { key: 'reload', label: '刷新', onClick: () => { void reload(); if (service) void upstreams.refetch(); } },
           ...(canWrite ? [
             { key: 'clone', label: <Link to={editPath(type, envId, undefined, id)}>克隆</Link> },
-            { key: 'delete', danger: true, label: '删除', disabled: draft.dirty || Boolean(error) || stale,
-              onClick: () => setMutation({ type, id, method: 'DELETE', value: doc, hash: base.hash }) },
           ] : []),
         ] }}><Button>更多 <MoreOutlined aria-hidden /></Button></Dropdown>}
       </>} />

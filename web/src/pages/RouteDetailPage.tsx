@@ -1,4 +1,4 @@
-import { ExperimentOutlined, MoreOutlined } from '@ant-design/icons';
+import { DeleteOutlined, ExperimentOutlined, MoreOutlined } from '@ant-design/icons';
 import { Alert, Button, Dropdown, Space, Table, Tabs, Tag, Tooltip } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -168,14 +168,14 @@ function Workspace({ live, creating, failed, reload }: {
             onClick={submit}>{changed > 0 ? `检查并保存 (${changed})` : '检查并保存'}</Button>
         </>}
         {lockButton}
+        {canWrite && !creating && base && <Button danger icon={<DeleteOutlined aria-hidden="true" />} disabled={draft.dirty || failed}
+          onClick={() => setMutation({ type: 'routes', id, value: doc, method: 'DELETE', hash: base.hash })}>删除</Button>}
         {!creating && base && <Dropdown trigger={['click']} menu={{ items: [
           { key: 'reload', label: '刷新', onClick: () => { void reload(); void context.retry(); void routes.refetch(); } },
           ...(canWrite ? [
             { key: 'status', label: doc.status === 0 ? '启用' : '停用', disabled: draft.dirty || failed,
               onClick: () => setMutation({ type: 'routes', id, value: { ...doc, status: doc.status === 0 ? 1 : 0 }, method: 'PUT', hash: base.hash }) },
             { key: 'clone', label: <Link to={editPath('routes', envId, undefined, id)}>克隆</Link> },
-            { key: 'delete', label: '删除', danger: true, disabled: draft.dirty || failed,
-              onClick: () => setMutation({ type: 'routes', id, value: doc, method: 'DELETE', hash: base.hash }) },
           ] : []),
         ] }}><Button>更多 <MoreOutlined aria-hidden="true" /></Button></Dropdown>}
       </>} />

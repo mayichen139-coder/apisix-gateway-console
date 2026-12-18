@@ -1,3 +1,4 @@
+import { DeleteOutlined } from '@ant-design/icons';
 import { Alert, Button, Drawer, Input, Segmented, Space, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -27,6 +28,7 @@ const starter: Partial<Record<ResourceType, JsonObject>> = {
 export function ResourceJsonDrawer({ type, onClose }: { type: NativeType; onClose: () => void }) {
   const { env, envId, canWrite } = useConsole();
   const [params, setParams] = useSearchParams();
+  const [deleteCred, setDeleteCred] = useState<ResourceChange>();
   const id = params.get('item') ?? '';
   const consumer = type === 'consumers' && !!id;
   const credId = consumer ? params.get('credential') : null;
@@ -75,10 +77,15 @@ export function ResourceJsonDrawer({ type, onClose }: { type: NativeType; onClos
           {list.map(entry => <div key={entry.id} className="toolbar spread">
             <Button type="link" onClick={() => select(id, entry.id)}>{entry.id}</Button>
             <span>{Object.keys(object(entry.value.plugins)).join('、')}</span>
-            {canWrite && <Button size="small" onClick={() => select(id, entry.id, true)}>编辑凭证</Button>}
+            {canWrite && <Space size={4}>
+              <Button size="small" onClick={() => select(id, entry.id, true)}>编辑凭证</Button>
+              <Button size="small" type="text" danger icon={<DeleteOutlined aria-hidden="true" />}
+                onClick={() => setDeleteCred({ type: 'credentials', username: id, id: entry.id, method: 'DELETE', value: entry.value, hash: entry.hash })}>删除</Button>
+            </Space>}
           </div>)}
         </div>}
       </ResourceJsonForm> : null}
+    <MutationConfirmModal change={deleteCred} onClose={() => setDeleteCred(undefined)} onDone={() => { void credentials.refetch(); }} />
   </Drawer>;
 }
 
@@ -181,7 +188,7 @@ function ResourceJsonForm({ type, live, username, failed, onSaved, onClose, chil
         <Link to={historyPath(type, creds ? username + '/' + live.id : live.id, envId)}>历史</Link>
         <CopyButton label="复制配置 JSON" text={draft.text} />
         {lockButton}
-        {canWrite && <Button danger disabled={draft.dirty || failed}
+        {canWrite && <Button danger icon={<DeleteOutlined aria-hidden="true" />} disabled={draft.dirty || failed}
           onClick={() => setMutation({ type, username, id: live.id, method: 'DELETE', value: live.value, hash: live.hash })}>删除</Button>}
       </Space></div>}
     <Drift visible={live?.external_drift} />
