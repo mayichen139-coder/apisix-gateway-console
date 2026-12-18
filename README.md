@@ -73,7 +73,7 @@ Single Go binary · Embedded React 19 + Ant Design 5 + Monaco Editor · Pure-Go 
 - **Full Audit Logs & Optional Watermark**: Records every mutation, rollback, export/import, and login with actor identity and snapshot links; supports an optional `CONSOLE_WATERMARK_ENABLED` user/date watermark.
 
 ### 📦 Complete Apache APISIX 3.x Resource Coverage
-Manage **HTTP Routes**, **Stream Routes (L4 TCP/UDP/gRPC)**, **Services**, **Upstreams**, **Consumers & Credentials**, **Consumer Groups**, **Plugin Catalog & Custom Lua Plugins**, **Plugin Configs**, **Global Rules**, **Plugin Metadata**, **Plugin Templates**, **SSL Certificates**, **Secrets (Vault/KMS)**, and **gRPC Protos**.
+Manage **HTTP Routes**, **Stream Routes (L4 TCP/UDP/gRPC)**, **Services**, **Upstreams**, **Consumers & Credentials**, **Consumer Groups**, **Plugin Catalog & Custom Lua Plugins**, **Plugin Configs**, **Global Rules**, **Plugin Metadata**, **SSL Certificates**, **Secrets (Vault/KMS)**, and **gRPC Protos**.
 
 ---
 

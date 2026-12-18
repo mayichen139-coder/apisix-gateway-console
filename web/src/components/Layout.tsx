@@ -42,7 +42,6 @@ const modules: NonNullable<MenuProps['items']> = [
     { key: '/plugin-configs', label: <MenuLink to="/plugin-configs">公共插件配置</MenuLink> },
     { key: '/global-rules', label: <MenuLink to="/global-rules">全局规则</MenuLink> },
     { key: '/plugin-metadata', label: <MenuLink to="/plugin-metadata">插件元数据</MenuLink> },
-    { key: '/templates', label: <MenuLink to="/templates">配置模板</MenuLink> },
   ] },
   { key: 'certificates', icon: <LockOutlined aria-hidden="true"  />, label: '证书与密钥', children: [
     { key: '/ssls', label: <MenuLink to="/ssls">SSL 证书</MenuLink> },

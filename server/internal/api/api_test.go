@@ -98,7 +98,7 @@ func TestLoginAndViewerRBAC(t *testing.T) {
 		{"POST", "/api/v1/envs/prod/snapshots/snap-p-102/rollback"},
 		{"PUT", "/api/v1/envs/test/consumers/consumer_orders/credentials/cred-orders-jwt-01"},
 		{"POST", "/api/v1/envs/prod/import/execute"},
-		{"POST", "/api/v1/templates"},
+		{"POST", "/api/v1/envs/prod/sync-drift"},
 		{"GET", "/api/v1/users"},
 	} {
 		call(t, app, route.method, route.path, `{}`, token, 403)
@@ -137,7 +137,7 @@ func TestDemoContractAndResourceMutations(t *testing.T) {
 	for _, path := range []string{
 		"/envs", "/envs/prod/overview", "/envs/test/overview", "/envs/test/plugins", "/envs/test/schema/route",
 		"/envs/test/schema/plugins/cors", "/envs/test/logs?action=UPDATE", "/envs/prod/snapshots?status=deleted",
-		"/envs/test/consumers/consumer_orders/credentials", "/templates", "/users",
+		"/envs/test/consumers/consumer_orders/credentials", "/users",
 	} {
 		call(t, app, "GET", "/api/v1"+path, "", token, 200)
 	}
@@ -210,12 +210,6 @@ func TestAdministrationAndSPAFallback(t *testing.T) {
 	}
 	call(t, app, "PUT", "/api/v1/envs/temporary", `{"description":"new","admin_key":"***REDACTED***"}`, token, 200)
 	call(t, app, "DELETE", "/api/v1/envs/temporary", "", token, 200)
-	template := call(t, app, "POST", "/api/v1/templates", `{"name":"Temporary","plugin_name":"key-auth","config":{"key":"synthetic-template-key"}}`, token, 200)
-	var tmp struct{ Item store.PluginTemplate }
-	if err := json.Unmarshal(template.Body.Bytes(), &tmp); err != nil || tmp.Item.Config["key"] != "synthetic-template-key" {
-		t.Fatalf("expected raw template key, got: %v %s", err, template.Body.String())
-	}
-	call(t, app, "DELETE", "/api/v1/templates/"+tmp.Item.ID, "", token, 200)
 	spa := call(t, app, "GET", "/env/test/routes", "", "", 200)
 	if !strings.Contains(spa.Body.String(), "APISIX Gateway Console") {
 		t.Fatal("embedded SPA fallback missing")
@@ -329,42 +323,6 @@ func TestExportMaskOption(t *testing.T) {
 		}
 		if exposed := strings.Contains(res.Body.String(), "synthetic-export-mtls-key"); exposed == tc.mask {
 			t.Fatalf("incorrect export key visibility, masked=%t", tc.mask)
-		}
-	}
-}
-
-func TestTemplateOwnerOrAdminCanDeleteAndAudits(t *testing.T) {
-	app, repo := testAPIWithRepo(t)
-	admin, _ := signIn(t, app, "admin", "Admin@123456")
-	operator, _ := signIn(t, app, "operator", "Operator@123456")
-	ctx := context.Background()
-	if err := repo.CreateUser(ctx, store.User{ID: "other-operator", Login: "other_operator", DisplayName: "Other",
-		PasswordHash: dummyHash, AuthSource: "local", Status: "active", GlobalRole: "Operator"}); err != nil {
-		t.Fatal(err)
-	}
-	// Mint the second operator's session directly to keep the test focused on template authorization.
-	other := auth.New(bytes.Repeat([]byte{42}, 32), repo).Issue("other-operator")
-	create := func() string {
-		t.Helper()
-		res := call(t, app, "POST", "/api/v1/templates", `{"name":"Template audit fixture","plugin_name":"cors","config":{}}`, operator, 200)
-		var out struct{ Item store.PluginTemplate }
-		if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil || out.Item.ID == "" || out.Item.OwnerID != "u-operator" {
-			t.Fatalf("invalid template owner or ID: %v", err)
-		}
-		return out.Item.ID
-	}
-	owned := create()
-	path := "/api/v1/templates/"
-	call(t, app, "DELETE", path+owned, "", other, 403)
-	call(t, app, "DELETE", path+owned, "", operator, 200)
-	override := create()
-	call(t, app, "DELETE", path+override, "", admin, 200)
-	for id, wantDeleteActor := range map[string]string{owned: "u-operator", override: "u-admin"} {
-		for action, wantActor := range map[string]string{"create_template": "u-operator", "delete_template": wantDeleteActor} {
-			logs, err := repo.ListLogs(ctx, "", id, action)
-			if err != nil || len(logs) != 1 || logs[0].ActorID != wantActor || logs[0].ResourceID != id || logs[0].Result != "success" {
-				t.Fatalf("unexpected %s audit logs for %s: %+v %v", action, id, logs, err)
-			}
 		}
 	}
 }

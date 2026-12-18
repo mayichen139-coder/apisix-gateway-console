@@ -204,18 +204,6 @@ type ResourceLastOp struct {
 	OperatedAt   time.Time
 }
 
-type PluginTemplate struct {
-	ID                string         `json:"id"`
-	OwnerID           string         `json:"owner_id"`
-	Name              string         `json:"name"`
-	PluginName        string         `json:"plugin_name"`
-	Subsystem         string         `json:"subsystem"`
-	Description       string         `json:"description"`
-	SchemaFingerprint string         `json:"schema_fingerprint"`
-	Config            map[string]any `json:"config"`
-	CreatedAt         time.Time      `json:"created_at"`
-}
-
 type AppSetting struct {
 	Key       string         `json:"key"`
 	Value     map[string]any `json:"value"`

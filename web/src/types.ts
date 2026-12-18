@@ -76,10 +76,6 @@ export interface Plugin {
   phases: string[] | null; desc: string; schema?: JsonObject; metadata_schema?: JsonObject;
   consumer_schema?: JsonObject; bound_count?: number;
 }
-export interface PluginTemplate {
-  id: string; owner_id: string; name: string; plugin_name: string; subsystem: string; description: string;
-  schema_fingerprint: string; config: JsonObject; created_at: string;
-}
 export interface OverviewIssue {
   kind: 'drift' | 'broken_reference' | 'missing_live' | 'pending';
   resource: Reference; target?: Reference; version?: string;

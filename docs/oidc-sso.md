@@ -7,7 +7,7 @@ APISIX Gateway Console works out of the box with built-in local accounts (Argon2
 | Role | Scope | Permissions |
 |---|---|---|
 | **Admin** | Global | Manage environments, users, OIDC settings, unmasked exports, and all gateway resources |
-| **Operator** | Global or per-environment | Read/write/delete/rollback gateway resources and manage own plugin templates in granted environments |
+| **Operator** | Global or per-environment | Read/write/delete/rollback gateway resources in granted environments |
 | **Viewer** | Global or per-environment | Read-only access with all sensitive fields masked; cannot modify resources or export raw secrets |
 
 ## Enabling Standard OIDC SSO

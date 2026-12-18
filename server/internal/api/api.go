@@ -66,9 +66,6 @@ func New(svc *service.Service, sessions *auth.Auth, spa http.Handler, opts ...Op
 				r.With(auth.RequireAuthAdmin).Post("/settings/oidc/test", a.testOIDCSettings)
 				r.Get("/envs", a.listEnvs)
 				r.With(auth.RequireEnvAdmin).Post("/envs", a.createEnv)
-				r.Get("/templates", a.listTemplates)
-				r.Post("/templates", a.createTemplate)
-				r.Delete("/templates/{id}", a.deleteTemplate)
 				r.Route("/envs/{envId}", func(r chi.Router) {
 					r.Use(requireEnvironmentRead)
 					r.With(auth.RequireEnvAdmin).Put("/", a.updateEnv)

@@ -3,7 +3,7 @@
 ## Design Principles
 
 1. **Strict Zero Intrusion**: The console treats Apache APISIX as the single source of truth. It communicates exclusively through the standard APISIX Admin API (`/apisix/admin/*`) and never writes custom fields into APISIX objects, modifies `config.yaml`, installs node agents, or touches etcd directly.
-2. **Single Binary, Zero External Dependencies**: The Go backend embeds the compiled React 19 frontend (`server/webembed`) and stores console metadata (environments, users, encrypted snapshots, audit logs, templates) in a pure-Go SQLite WAL database (`modernc.org/sqlite`).
+2. **Single Binary, Zero External Dependencies**: The Go backend embeds the compiled React 19 frontend (`server/webembed`) and stores console metadata (environments, users, encrypted snapshots, audit logs) in a pure-Go SQLite WAL database (`modernc.org/sqlite`).
 3. **Safety-First Mutations**: Every configuration write or deletion passes through a Dry-Run pre-flight check, reference impact check, live hash optimistic lock, encrypted pre-backup snapshot, and post-change audit log.
 
 ## High-Level Data Flow
@@ -34,5 +34,5 @@ When an environment is configured with multiple APISIX Admin API endpoints (e.g.
 
 ## Audit Logs & Last Operator Attribution
 
-- All sensitive mutations (create, update, delete, rollback, import, export, template changes, and logins) are persisted in `operation_logs` with request ID, client IP, actor ID, actor name, action, before/after snapshot IDs, and summary.
+- All sensitive mutations (create, update, delete, rollback, sync, import, export, and logins) are persisted in `operation_logs` with request ID, client IP, actor ID, actor name, action, before/after snapshot IDs, and summary.
 - Core resource lists and detail views enrich APISIX responses on the fly using a single indexed SQL window-function query (`LatestResourceOps`)—displaying **Last Operator ID, Name & Timestamp** without altering APISIX resource schemas.

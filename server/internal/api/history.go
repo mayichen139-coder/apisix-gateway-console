@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"strings"
 	"time"
 
 	"apisix-console/internal/auth"
@@ -115,76 +114,4 @@ func (a *API) executeImport(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := a.svc.ExecuteImport(r.Context(), actor(w, r), envID(r), in.Bundle, in.Summary)
 	reply(w, out, err)
-}
-func (a *API) listTemplates(w http.ResponseWriter, r *http.Request) {
-	items, err := a.svc.Repo.ListTemplates(r.Context())
-	reply(w, fields{"items": items}, err)
-}
-func canEditTemplates(w http.ResponseWriter, r *http.Request) bool {
-	u := auth.User(r)
-	if u.CanManageEnvs() || (u.AuthSource == "local" && u.GlobalRole == "Operator") {
-		return true
-	}
-	for _, role := range u.EnvRoles {
-		if role == "Admin" || role == "Operator" {
-			return true
-		}
-	}
-	fail(w, 403, "FORBIDDEN", "Operator or Administrator role required")
-	return false
-}
-func (a *API) createTemplate(w http.ResponseWriter, r *http.Request) {
-	if !canEditTemplates(w, r) {
-		return
-	}
-	var in struct {
-		Name, Subsystem, Description string
-		PluginName                   string `json:"plugin_name"`
-		SchemaFingerprint            string `json:"schema_fingerprint"`
-		Config                       map[string]any
-	}
-	if !body(w, r, &in, false) {
-		return
-	}
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Subsystem == "" {
-		in.Subsystem = "http"
-	}
-	if in.Name == "" || in.PluginName == "" || in.Config == nil || (in.Subsystem != "http" && in.Subsystem != "stream") {
-		fail(w, 400, "INVALID_REQUEST", "Template name, plugin, subsystem and config are required")
-		return
-	}
-	t := store.PluginTemplate{ID: uuid.NewString(), OwnerID: auth.User(r).ID, Name: in.Name, PluginName: in.PluginName, Subsystem: in.Subsystem, Description: in.Description, SchemaFingerprint: in.SchemaFingerprint, Config: in.Config, CreatedAt: time.Now().UTC()}
-	ctx := r.Context()
-	err := a.svc.Repo.Transaction(ctx, func(tx *store.Repo) error {
-		if err := tx.CreateTemplate(ctx, t); err != nil {
-			return err
-		}
-		return tx.CreateLog(ctx, templateLog(actor(w, r), t, "create_template"))
-	})
-	reply(w, fields{"item": t}, err)
-}
-func (a *API) deleteTemplate(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	user := auth.User(r)
-	err := a.svc.Repo.Transaction(ctx, func(tx *store.Repo) error {
-		t, err := tx.GetTemplate(ctx, chi.URLParam(r, "id"))
-		if err != nil {
-			return err
-		}
-		if t.OwnerID != user.ID && !user.IsAdmin() {
-			return &service.Error{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Only the template owner or an administrator can delete this template"}
-		}
-		if err := tx.DeleteTemplate(ctx, t.ID); err != nil {
-			return err
-		}
-		return tx.CreateLog(ctx, templateLog(actor(w, r), t, "delete_template"))
-	})
-	reply(w, fields{"deleted": true}, err)
-}
-
-func templateLog(who service.Actor, template store.PluginTemplate, action string) store.OperationLog {
-	return store.OperationLog{ID: uuid.NewString(), RequestID: who.RequestID, ActorID: who.ID, ActorLogin: who.Login, ActorName: who.Name,
-		ClientIP: who.ClientIP, ResourceType: "plugin_templates", ResourceID: template.ID, Action: action,
-		Result: "success", Summary: template.Name, CreatedAt: time.Now().UTC()}
 }

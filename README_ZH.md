@@ -73,7 +73,7 @@ Go 零 CGO 单二进制 · 内嵌 React 19 + Ant Design 5 + Monaco 编辑器 · 
 - **全量敏感操作审计与按需水印**：完整记录变更人姓名/ID、来源 IP、操作动作与关联版本快照；支持通过 `CONSOLE_WATERMARK_ENABLED=true` 按需开启含登录人与日期的全局防截屏水印。
 
 ### 📦 完整覆盖 Apache APISIX 3.x 原生资源
-一站式纳管 **HTTP 路由**、**Stream 路由（四层 TCP/UDP/gRPC）**、**服务（Services）**、**上游（Upstreams）**、**消费者与多凭证（Consumers & Credentials）**、**消费者分组**、**插件目录与自定义 Lua 插件发现**、**公共插件配置**、**全局规则**、**插件元数据**、**配置模板**、**SSL 证书**、**密钥管理（Vault/KMS）** 与 **Proto 定义**。
+一站式纳管 **HTTP 路由**、**Stream 路由（四层 TCP/UDP/gRPC）**、**服务（Services）**、**上游（Upstreams）**、**消费者与多凭证（Consumers & Credentials）**、**消费者分组**、**插件目录与自定义 Lua 插件发现**、**公共插件配置**、**全局规则**、**插件元数据**、**SSL 证书**、**密钥管理（Vault/KMS）** 与 **Proto 定义**。
 
 ---
 

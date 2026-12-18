@@ -300,32 +300,6 @@ ORDER BY l.created_at DESC, l.id DESC LIMIT 1`
 	return &op, nil
 }
 
-const templateColumns = "id,COALESCE(owner_id,''),name,plugin_name,subsystem,description,schema_fingerprint,config_json,created_at"
-
-func scanTemplate(s scanner) (v PluginTemplate, err error) {
-	var config string
-	err = s.Scan(&v.ID, &v.OwnerID, &v.Name, &v.PluginName, &v.Subsystem, &v.Description, &v.SchemaFingerprint, &config, &v.CreatedAt)
-	if err == nil {
-		err = json.Unmarshal([]byte(config), &v.Config)
-	}
-	return
-}
-func (r *Repo) ListTemplates(ctx context.Context) ([]PluginTemplate, error) {
-	return list(ctx, r, scanTemplate, "SELECT "+templateColumns+" FROM plugin_templates ORDER BY created_at,id")
-}
-func (r *Repo) GetTemplate(ctx context.Context, id string) (PluginTemplate, error) {
-	return scanTemplate(r.q.QueryRowContext(ctx, "SELECT "+templateColumns+" FROM plugin_templates WHERE id=?", id))
-}
-func (r *Repo) CreateTemplate(ctx context.Context, v PluginTemplate) error {
-	return r.exec(ctx, "INSERT INTO plugin_templates VALUES (?,NULLIF(?,''),?,?,?,?,?,?,?)", v.ID, v.OwnerID, v.Name, v.PluginName, v.Subsystem, v.Description, v.SchemaFingerprint, encoded(v.Config), v.CreatedAt)
-}
-func (r *Repo) UpdateTemplate(ctx context.Context, v PluginTemplate) error {
-	return r.change(ctx, `UPDATE plugin_templates SET owner_id=NULLIF(?,''),name=?,plugin_name=?,subsystem=?,description=?,schema_fingerprint=?,config_json=? WHERE id=?`, v.OwnerID, v.Name, v.PluginName, v.Subsystem, v.Description, v.SchemaFingerprint, encoded(v.Config), v.ID)
-}
-func (r *Repo) DeleteTemplate(ctx context.Context, id string) error {
-	return r.change(ctx, "DELETE FROM plugin_templates WHERE id=?", id)
-}
-
 func scanSetting(s scanner) (v AppSetting, err error) {
 	var value string
 	err = s.Scan(&v.Key, &value, &v.UpdatedAt)

@@ -129,18 +129,6 @@ func (r *Repo) SeedIfEmpty(ctx context.Context, cfg *config.Config, cipher *cryp
 				}
 			}
 		}
-		for _, t := range seed.Templates {
-			fingerprint := ""
-			for _, p := range seed.Plugins {
-				if p["name"] == t.Plugin && p["subsystem"] == "http" {
-					fingerprint = crypto.NormalizedHash(p["schema"])
-					break
-				}
-			}
-			if err := tx.exec(ctx, "INSERT INTO plugin_templates VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING", t.ID, adminID, t.Name, t.Plugin, "http", t.Desc, fingerprint, encoded(t.Config), now); err != nil {
-				return err
-			}
-		}
 		return nil
 	})
 }

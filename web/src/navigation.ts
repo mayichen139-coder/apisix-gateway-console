@@ -33,7 +33,7 @@ const pagePermissions: Record<string, string> = {
   '/services': 'services', '/upstreams': 'upstreams', '/protos': 'security',
   '/consumers': 'consumers', '/consumer-groups': 'consumers', '/plugins': 'plugin_catalog',
   '/plugin-configs': 'plugin_catalog', '/global-rules': 'plugin_catalog', '/plugin-metadata': 'plugin_catalog',
-  '/templates': 'plugin_catalog', '/ssls': 'security', '/secrets': 'security',
+  '/ssls': 'security', '/secrets': 'security',
   '/snapshots': 'snapshots', '/audit': 'logs', '/settings/environments': 'environments',
   '/settings/transfer': 'transfer', '/settings/users': 'auth_settings',
 };
